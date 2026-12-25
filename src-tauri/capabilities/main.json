@@ -28,6 +28,15 @@
     "allow-find-cable",
     "allow-save-voice-settings",
     "allow-play-sound",
-    "allow-open-help"
+    "allow-open-help",
+    "allow-find-keyboards",
+    "allow-read-keyboard",
+    "allow-set-key",
+    "allow-set-knob",
+    "allow-set-macros",
+    "allow-set-lights",
+    "allow-reset-keys",
+    "allow-save-keyboard-copy",
+    "allow-load-keyboard-copy"
   ]
 }

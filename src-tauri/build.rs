@@ -24,6 +24,15 @@ const COMMANDS: &[&str] = &[
     "save_voice_settings",
     "play_sound",
     "open_help",
+    "find_keyboards",
+    "read_keyboard",
+    "set_key",
+    "set_knob",
+    "set_macros",
+    "set_lights",
+    "reset_keys",
+    "save_keyboard_copy",
+    "load_keyboard_copy",
 ];
 
 fn main() {

@@ -33,6 +33,11 @@ export type VoiceNow = { on: boolean; problem: string | null; level: number; pla
 /** `mic` is the name that other apps show. `silences`: Windows plays everything into the cable. */
 export type Cable = { mic: string; silences: boolean };
 
+/** What is set on the keyboard (src-tauri/src/keyboard.rs). `layers` has the codes row after row, `knob` its two ways to turn. */
+export type Contents = { product: number; layers: number[][]; knob: [number, number][]; macros: number[][]; macro_room: number; lights: Lights | null };
+/** All from 0 to 255. */
+export type Lights = { brightness: number; effect: number; speed: number; hue: number; saturation: number };
+
 export type StartState = {
   folder: string;
   jobs: Job[];
@@ -68,5 +73,14 @@ export const backend = {
   findCable: () => invoke<Cable | null>("find_cable"),
   saveVoiceSettings: (settings: VoiceSettings) => invoke<void>("save_voice_settings", { settings }),
   playSound: (path: string) => invoke<void>("play_sound", { path }),
+  findKeyboards: () => invoke<{ id: string; product: number }[]>("find_keyboards"),
+  readKeyboard: () => invoke<Contents>("read_keyboard"),
+  setKey: (layer: number, row: number, col: number, code: number) => invoke<void>("set_key", { layer, row, col, code }),
+  setKnob: (layer: number, way: number, code: number) => invoke<void>("set_knob", { layer, way, code }),
+  setMacros: (macros: number[][]) => invoke<void>("set_macros", { macros }),
+  setLights: (lights: Lights, keep: boolean) => invoke<void>("set_lights", { lights, keep }),
+  resetKeys: () => invoke<void>("reset_keys"),
+  saveKeyboardCopy: (board: string) => invoke<string | null>("save_keyboard_copy", { board }),
+  loadKeyboardCopy: (board: string) => invoke<number | null>("load_keyboard_copy", { board }),
   openHelp: (page: "cable" | "sound") => invoke<void>("open_help", { page }),
 };

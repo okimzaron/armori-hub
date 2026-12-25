@@ -151,6 +151,45 @@ input { accent-color: var(--accent); margin: 0; }
 .sounds button { flex: none; }
 .play { min-width: 56px; }
 
+/* ---- Keyboard. Its drawing grows with the window: --units is its width in letter keys. */
+
+.keyboard { position: relative; container-type: inline-size; aspect-ratio: var(--units) / 6.25; }
+.key {
+  --unit: calc(100cqw / var(--units));
+  position: absolute;
+  left: calc(var(--x) * var(--unit));
+  top: calc(var(--y) * var(--unit));
+  width: calc(var(--w) * var(--unit) - 3px);
+  height: calc(var(--h) * var(--unit) - 3px);
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  background: var(--raised);
+  font-size: clamp(7px, 1.5cqw, 12px);
+  line-height: 1.1;
+  overflow: hidden;
+}
+.key.round { border-radius: 50%; }
+.key.through { background: #141416; color: #77777f; }
+.key span { max-width: 100%; overflow-wrap: anywhere; }
+.key[aria-pressed="true"], .actions [aria-pressed="true"], .knob [aria-pressed="true"] { background: var(--accent); color: var(--on-accent); }
+.knob .through strong { color: var(--dim); font-weight: 400; }
+.picked { flex: 1 1 200px; }
+.picked strong { font-size: 15px; font-weight: 600; }
+.actions { display: flex; flex-wrap: wrap; align-content: start; gap: 6px; height: 150px; overflow-y: auto; }
+.actions button { min-width: 38px; padding: 6px 10px; }
+.controls > .choice:first-child { margin-right: auto; }
+.steps li { display: flex; align-items: center; gap: 4px; }
+.card .steps { max-height: 260px; padding: 0; list-style: none; overflow-y: auto; }
+.step { display: flex; flex: 1; align-items: center; gap: 8px; min-width: 0; padding: 6px 10px; border-radius: 8px; background: #17171a; }
+.step textarea { flex: 1; padding: 5px 8px; font-size: 13px; background: var(--back); }
+.step input { width: 90px; padding: 5px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--back); font: inherit; color: inherit; }
+.keycap { border: 1px solid #3a3a3f; }
+input[type="color"] { width: 64px; height: 30px; padding: 2px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); cursor: pointer; }
+button.alarm { background: #4a1f24; color: var(--bad); }
+[aria-pressed="true"].keycap { background: var(--accent); color: var(--on-accent); }
+
 /* ---- Jobs */
 
 .job-area { display: grid; gap: 8px; margin-top: 8px; }

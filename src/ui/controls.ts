@@ -4,32 +4,43 @@ import { make, notify } from "./dom.ts";
 
 type SliderOptions = { min?: number; max?: number; words?: (value: number) => string };
 
-/** A slider with its value next to it. It sends one value at a time, and stays where your hand is while you drag. */
+/** Sends one value at a time, and skips the ones that are old by then. */
+export function sendLatest<T>(send: (value: T) => Promise<unknown>) {
+  let wanted: { value: T } | undefined;
+  let sending = false;
+  return {
+    busy: () => sending,
+    async push(value: T) {
+      wanted = { value };
+      if (sending) return;
+      sending = true;
+      while (wanted) {
+        const next: T = wanted.value;
+        wanted = undefined;
+        await send(next);
+      }
+      sending = false;
+    },
+  };
+}
+
+/** A slider with its value next to it. It stays where your hand is while you drag. */
 export function makeSlider(label: string, send: (value: number) => Promise<unknown>, options: SliderOptions = {}) {
   const { min = 0, max = 100, words = (value) => `${value}%` } = options;
   const input = make("input", { type: "range", min: String(min), max: String(max) });
   input.setAttribute("aria-label", label);
   const number = make("output");
-  let wanted: number | undefined;
-  let sending = false;
+  const sender = sendLatest(send);
   const paint = () => (number.textContent = words(input.valueAsNumber));
-  input.addEventListener("input", async () => {
+  input.addEventListener("input", () => {
     paint();
-    wanted = input.valueAsNumber;
-    if (sending) return;
-    sending = true;
-    while (wanted !== undefined) {
-      const value = wanted;
-      wanted = undefined;
-      await send(value);
-    }
-    sending = false;
+    sender.push(input.valueAsNumber);
   });
   return {
     input,
     number,
     show(value: number) {
-      if (sending || input.matches(":active")) return;
+      if (sender.busy() || input.matches(":active")) return;
       input.valueAsNumber = value;
       paint();
     },

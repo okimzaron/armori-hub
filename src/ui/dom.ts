@@ -23,6 +23,9 @@ const ICONS = {
   mic: "M12 4a3 3 0 0 0-3 3v4a3 3 0 0 0 6 0V7a3 3 0 0 0-3-3M6 11a6 6 0 0 0 12 0M12 17v3",
   micOff: "M12 4a3 3 0 0 0-3 3v4a3 3 0 0 0 6 0V7a3 3 0 0 0-3-3M6 11a6 6 0 0 0 12 0M12 17v3M4 4l16 16",
   voice: "M4 10v4M8 7v10M12 4v16M16 7v10M20 10v4",
+  keyboard: "M4 7h16v10H4zM7.5 10.5h.01M10.5 10.5h.01M13.5 10.5h.01M16.5 10.5h.01M8 13.8h8",
+  up: "M7 14l5-5 5 5",
+  down: "M7 10l5 5 5-5",
   keyOff: "M10 6h10v12H10l-6-6zM13 10l4 4M17 10l-4 4",
 } as const;
 export type IconName = keyof typeof ICONS;

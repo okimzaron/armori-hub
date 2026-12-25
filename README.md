@@ -1,11 +1,12 @@
 # Armori Hub
 
-One small Windows app for the little tools you would otherwise need ten apps for. It has four so far:
+One small Windows app for the little tools you would otherwise need ten apps for. It has five so far:
 
 - **Converter:** videos, sounds and pictures to other file types. Drop files anywhere in the window.
 - **Downloads:** a video as MP4, or only its sound as MP3, from YouTube, Twitch, X and many other sites.
 - **Mic:** the volume and mute of your mic for every app at once, a mute hotkey, and hearing yourself.
 - **Voice:** a voice changer, and sound files that play through your mic, each with its own hotkey.
+- **Keyboard:** what every key, the knob and the lights of an RK Royal Kludge R75 do, with layers and macros.
 
 Only download videos that are yours or that you have permission to save.
 
@@ -35,8 +36,17 @@ Other apps can only hear the new voice through a pretend mic. [VB-CABLE](https:/
 - **If Discord cuts your sounds off,** turn off its noise suppression.
 - **Your real mic and headphones** are the ones Windows uses for everything.
 
-## Building it
+### The keyboard page
 
+It works with the RK R75, wired or wireless, US or UK keys. It speaks VIA, like [usevia.app](https://usevia.app), and only changes settings: the software inside the keyboard is never replaced. Changes are stored in the keyboard, so they also work on other PCs.
+
+- **Plug it in with its cable** and close usevia.app. Only one app at a time can talk to the keyboard.
+- **Layers** are more sets of keys on the same keyboard. The Fn layer works while you hold Fn. Gray keys do the same as on the layer below.
+- **Factory keys that erase everything:** some R75 come with one, such as Fn + Space. The page points it out and can turn it off.
+- **Macros** type like a US keyboard. With another layout in Windows some signs come out different.
+- **Backup** saves all of it in a file. Do that before you try things out.
+
+## Building it
 You need Node.js 22.18 or newer, Rust, and the Visual Studio C++ Build Tools. Use `npm.cmd` in PowerShell.
 
 The app does not contain FFmpeg, Node and yt-dlp. It downloads them from their official pages, and `src-tauri/src/setup.rs` has the links and the hash that each one must match. To move to a newer version, change the link, size, hash and name there.
@@ -59,6 +69,7 @@ cd src-tauri; cargo test --lib     # converts real files to every type
 cd src-tauri; cargo test --lib -- --ignored real_   # needs a mic and a speaker
 tools\check-app.ps1 -Online        # clicks through the built app
 tools\check-app.ps1 -Voice         # the voice page, with the speaker in place of VB-CABLE
+tools\check-app.ps1 -Keyboard      # the keyboard page, with a file in place of a keyboard
 tools\check-app.ps1 -FirstStart    # the first start, with the real download
 ```
 
@@ -67,7 +78,11 @@ tools\check-app.ps1 -FirstStart    # the first start, with the real download
 | Path | What it does |
 |---|---|
 | `src/tools/all.ts` | The list of tools. A new tool gets one line here |
-| `src/tools/converter.ts`, `downloads.ts`, `mic.ts`, `voice.ts` | One file for each tool's page |
+| `src/tools/converter.ts`, `downloads.ts`, `mic.ts`, `voice.ts`, `keyboard.ts` | One file for each tool's page |
+| `src/keyboard/boards.ts` | The versions of the R75, where their keys sit, and how to tell them apart |
+| `src/keyboard/keycodes.ts` | What the number of a key means, and the list to pick from |
+| `src/keyboard/macros.ts`, `lights.ts` | Macros as steps, light effects and colors |
+| `src/keyboard/keysPart.ts`, `macrosPart.ts`, `lightsPart.ts`, `backupPart.ts` | The four parts of the keyboard page |
 | `src/ui/controls.ts` | Sliders, the level bar and recording a hotkey |
 | `src/ui/jobList.ts` | The list with progress, Show, Cancel and Try again |
 | `src-tauri/src/convert.rs` | Converting, with FFmpeg |
@@ -78,6 +93,9 @@ tools\check-app.ps1 -FirstStart    # the first start, with the real download
 | `src-tauri/src/effects.rs` | The voices themselves: pitch, robot, radio, cave, monster |
 | `src-tauri/src/sound.rs` | Finds and opens mics, speakers and the cable |
 | `src-tauri/src/mic_page.rs`, `voice_page.rs` | What those two pages can call |
+| `src-tauri/src/keyboard.rs` | Talks to the keyboard |
+| `src-tauri/src/keyboard_page.rs` | What the keyboard page can call, and the copies in files |
+| `src-tauri/src/keyboard_pretend.rs` | A pretend keyboard for the tests |
 | `src-tauri/src/hotkeys.rs` | All hotkeys, for mute and for sounds |
 | `src-tauri/src/setup.rs` | Downloads the tools on the first start |
 | `src-tauri/installer-hooks.nsh` | Removes the tools again when you uninstall |
@@ -93,3 +111,5 @@ The app downloads these as separate programs. Their licenses are in `licenses\`.
 - [Node.js](https://nodejs.org) (MIT): yt-dlp needs it for YouTube
 
 Some encoder settings and the PDF writer come from [QUANT](licenses/QUANT-LICENSE.txt) (MIT, noqter and QUANT contributors).
+
+How the versions of the R75 number their keys comes from the maker's own VIA files and from [R75-Customiser](https://github.com/DidoucheinSTI2D/R75-Customiser). The key codes are the ones of [QMK](https://qmk.fm).

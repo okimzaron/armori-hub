@@ -1,7 +1,8 @@
 # Starts the built app with its own settings and test files, checks it, and closes it.
 # -Online also downloads videos. -FirstStart checks only the first start, with the real 170 MB download.
 # -Voice checks only the voice page. The speaker then plays the part of VB-CABLE.
-param([string]$Exe = "$PSScriptRoot\..\src-tauri\target\release\armori-hub.exe", [switch]$Online, [switch]$FirstStart, [switch]$Voice)
+# -Keyboard checks only the keyboard page, with a file in place of a keyboard.
+param([string]$Exe = "$PSScriptRoot\..\src-tauri\target\release\armori-hub.exe", [switch]$Online, [switch]$FirstStart, [switch]$Voice, [switch]$Keyboard)
 $root = Split-Path $PSScriptRoot
 $bin = "$root\src-tauri\bin"
 $in = "$root\test-data\in"
@@ -40,6 +41,16 @@ if ($Voice) {
     [void]$app.WaitForExit(8000)
   }
   Remove-Item Env:ARMORI_HUB_CABLE
+  exit $code
+}
+if ($Keyboard) {
+  $env:ARMORI_HUB_KEYBOARD = "$data\keyboard.json"
+  if (Test-Path $env:ARMORI_HUB_KEYBOARD) { Remove-Item $env:ARMORI_HUB_KEYBOARD }
+  $app = Start-Process $Exe -PassThru
+  node "$PSScriptRoot\check_keyboard.mjs" $env:ARMORI_HUB_KEYBOARD "$data\shots"
+  $code = $LASTEXITCODE
+  Remove-Item Env:ARMORI_HUB_KEYBOARD
+  $app.Kill()
   exit $code
 }
 $app = Start-Process $Exe -PassThru

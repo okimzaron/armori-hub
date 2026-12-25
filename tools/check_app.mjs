@@ -45,7 +45,7 @@ if (process.argv.includes("--first-start")) {
 }
 check("no bar on top when the tools are there", (await setup()).hidden, await setup());
 
-check("all tools are on the left", (await app.eval(`[...document.querySelectorAll("nav button")].map((b) => b.textContent).join()`)) === "Converter,Downloads,Mic,Voice");
+check("all tools are on the left", (await app.eval(`[...document.querySelectorAll("nav button")].map((b) => b.textContent).join()`)) === "Converter,Downloads,Mic,Voice,Keyboard");
 check("the output folder is shown", (await app.eval(`document.querySelector("#folder").textContent`)) === output);
 await shot("1-converter-empty");
 

@@ -5,6 +5,9 @@ mod download;
 mod effects;
 mod hotkeys;
 mod jobs;
+mod keyboard;
+mod keyboard_page;
+mod keyboard_pretend;
 mod mic;
 mod mic_page;
 mod output;
@@ -231,6 +234,7 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
 
     app.manage(Mic::default());
     app.manage(Changing::default());
+    app.manage(keyboard_page::Desk::default());
     // Another app may have taken a hotkey in the meantime. Then the page says so.
     app.manage(hotkeys::start(&handle, &settings));
     app.manage(Mutex::new(settings));
@@ -307,6 +311,15 @@ pub fn run() {
             voice_page::save_voice_settings,
             voice_page::play_sound,
             voice_page::open_help,
+            keyboard_page::find_keyboards,
+            keyboard_page::read_keyboard,
+            keyboard_page::set_key,
+            keyboard_page::set_knob,
+            keyboard_page::set_macros,
+            keyboard_page::set_lights,
+            keyboard_page::reset_keys,
+            keyboard_page::save_keyboard_copy,
+            keyboard_page::load_keyboard_copy,
         ])
         .run(tauri::generate_context!())
         .expect("Armori Hub could not start");
