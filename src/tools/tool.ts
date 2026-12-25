@@ -8,9 +8,9 @@ export type Tool = {
   icon: IconName;
   /**
    * Fills the empty page of the tool. Called once, when the app opens.
-   * `badge` puts a short word on the tool's button, which every page shows. Empty takes it away.
+   * `badge` puts a short word on the tool's button, which every page shows. Empty takes it away, and `bad` makes it red.
    */
-  build: (page: HTMLElement, state: StartState, badge: (text: string) => void) => ToolPage;
+  build: (page: HTMLElement, state: StartState, badge: (text: string, bad?: boolean) => void) => ToolPage;
 };
 
 export type ToolPage = {

@@ -38,7 +38,7 @@ export const converter: Tool = {
       show();
     };
 
-    drop.addEventListener("click", async () => add(await backend.pickFiles()));
+    drop.addEventListener("click", async () => add(await backend.pickFiles("Pick files to convert")));
     start.addEventListener("click", async () => {
       const sending = files;
       files = [];

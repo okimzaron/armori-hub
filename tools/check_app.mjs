@@ -4,7 +4,7 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { connect, makeChecker, sleep } from "./cdp.mjs";
+import { connect, makeChecker, makeHands, sleep } from "./cdp.mjs";
 
 const [input, output, shots] = process.argv.slice(2);
 const online = process.argv.includes("--online");
@@ -15,8 +15,7 @@ await app.send("Page.enable");
 await sleep(800);
 
 const shot = async (name) => writeFileSync(join(shots, `${name}.png`), await app.screenshot());
-const click = (selector) => app.eval(`document.querySelector(${JSON.stringify(selector)}).click()`);
-const clickText = (text) => app.eval(`[...document.querySelectorAll("button")].find((b) => b.offsetParent && b.textContent === ${JSON.stringify(text)}).click()`);
+const { click, clickText, text, ask, slide, press, drop } = makeHands(app);
 const jobs = () => app.eval(`[...document.querySelectorAll("section:not([hidden]) > .job-area article")].map((row) => ({ state: row.dataset.state, name: row.querySelector("strong").textContent, text: row.querySelector("p").textContent }))`);
 const until = async (test, seconds) => {
   const end = Date.now() + seconds * 1000;
@@ -25,12 +24,6 @@ const until = async (test, seconds) => {
   return list;
 };
 const settled = (list) => list.length > 0 && list.every((job) => !["waiting", "working"].includes(job.state));
-// Drops files without a mouse: finds the listener that Tauri keeps for this event and calls it.
-const drop = (paths) => app.eval(`(() => {
-  const event = "tauri://drag-drop";
-  const lists = Object.getOwnPropertyNames(window).filter((name) => !name.startsWith("webkit")).map((name) => window[name]?.[event]).filter(Boolean);
-  for (const id of Object.getOwnPropertyNames(lists[0])) if (lists[0][id].handlerId) __TAURI_INTERNALS__.runCallback(lists[0][id].handlerId, { event, id: 0, payload: { paths: ${JSON.stringify(paths)}, position: { x: 10, y: 10 } } });
-})()`);
 
 // ---- The first start: the app gets its tools while you can already use it
 const setup = () => app.eval(`({ hidden: document.querySelector("#setup").hidden, text: document.querySelector("#setup-text").textContent })`);
@@ -52,7 +45,7 @@ if (process.argv.includes("--first-start")) {
 }
 check("no bar on top when the tools are there", (await setup()).hidden, await setup());
 
-check("all tools are on the left", (await app.eval(`[...document.querySelectorAll("nav button")].map((b) => b.textContent).join()`)) === "Converter,Downloads,Mic");
+check("all tools are on the left", (await app.eval(`[...document.querySelectorAll("nav button")].map((b) => b.textContent).join()`)) === "Converter,Downloads,Mic,Voice");
 check("the output folder is shown", (await app.eval(`document.querySelector("#folder").textContent`)) === output);
 await shot("1-converter-empty");
 
@@ -121,10 +114,8 @@ if (online) {
 }
 
 // ---- Mic. Uses the real one, and puts its volume and mute back at the end.
-const ask = (command, args = {}) => app.eval(`__TAURI_INTERNALS__.invoke(${JSON.stringify(command)}, ${JSON.stringify(args)})`);
 const before = await ask("mic_state");
 console.log("mic before:", before.name, before.volume, before.muted ? "muted" : "on");
-const text = (selector) => app.eval(`document.querySelector(${JSON.stringify(selector)}).textContent`);
 const page = "#page-mic";
 try {
 if (before.muted) await ask("set_mic_muted", { muted: false });
@@ -133,7 +124,7 @@ await sleep(500);
 check("the mic page shows the volume of Windows", (await text(`${page} output`)) === `${before.volume}%`, await text(`${page} output`));
 check("both device lists are filled", await app.eval(`[...document.querySelectorAll("#page-mic select")].every((list) => list.options.length >= 2)`));
 await shot("8-mic");
-await app.eval(`(() => { const slider = document.querySelector("#page-mic input[type=range]"); slider.value = 42; slider.dispatchEvent(new Event("input")); })()`);
+await slide("Mic volume", 42);
 await sleep(300);
 check("the slider sets the volume", (await ask("mic_state")).volume === 42);
 await click(".mute");
@@ -145,7 +136,6 @@ await shot("9-muted-on-another-page");
 await click("#tab-mic");
 await click(".mute");
 
-const press = (code, held = {}) => app.eval(`window.dispatchEvent(new KeyboardEvent("keydown", ${JSON.stringify({ code, cancelable: true, ...held })}))`);
 const pressForReal = (keys) => execFileSync("powershell", ["-NoProfile", "-File", join(import.meta.dirname, "press-keys.ps1"), ...keys.map(String)]);
 await clickText("Set a hotkey");
 await press("KeyM");
@@ -166,7 +156,7 @@ pressForReal([0x11, 0x12, 0x10, 0x7a]);
 await sleep(300);
 check("a removed hotkey does nothing", !(await ask("mic_state")).muted);
 
-await app.eval(`(() => { const slider = document.querySelectorAll("#page-mic input[type=range]")[1]; slider.value = 1; slider.dispatchEvent(new Event("input")); })()`);
+await slide("How loud you hear yourself", 1);
 await sleep(300);
 await clickText("Hear yourself");
 let loudest = 0;
@@ -182,9 +172,16 @@ check("hear yourself stops", !(await ask("mic_state")).hearing);
   await ask("set_mic_volume", { volume: before.volume });
   await ask("set_mic_muted", { muted: before.muted });
 }
+
+// ---- Voice, on a PC without VB-CABLE. The rest of it is in check_voice.mjs.
+await click("#tab-voice");
+await sleep(500);
+const cards = await app.eval(`[...document.querySelectorAll("#page-voice .card")].filter((card) => card.offsetParent).map((card) => card.querySelector("h2")?.textContent)`);
+check("without VB-CABLE the voice page only says how to get it", cards.join() === "Install this first", cards);
+await shot("13-voice-first-time");
 await app.send("Emulation.setDeviceMetricsOverride", { width: 704, height: 461, deviceScaleFactor: 1, mobile: false });
 await shot("12-smallest-window");
-for (const page of ["mic", "download", "convert"]) {
+for (const page of ["voice", "mic", "download", "convert"]) {
   await click(`#tab-${page}`);
   const size = await app.eval(`(() => { const main = document.querySelector("main"); return { needs: main.scrollWidth, has: main.clientWidth }; })()`);
   check(`nothing sticks out in the smallest window: ${page}`, size.needs <= size.has, size);

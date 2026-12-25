@@ -79,15 +79,43 @@ impl Drop for Group {
 
 pub const CANCELLED: &str = "Cancelled";
 
+fn name_of(command: &Command) -> String {
+    Path::new(command.get_program()).file_name().unwrap_or_default().to_string_lossy().into_owned()
+}
+
+fn start(command: &mut Command) -> Result<(Child, Option<Group>), Problem> {
+    let child = command.stdout(Stdio::piped()).spawn().map_err(|error| Problem {
+        text: format!("{} is missing or blocked. Close Armori Hub and open it again to get it back.", name_of(command)),
+        detail: error.to_string(),
+    })?;
+    let group = Group::around(&child);
+    Ok((child, group))
+}
+
+/// Runs `command` and gives what it prints in parts of `size` bytes. Stops it when `each` says false.
+pub fn stream(mut command: Command, size: usize, mut each: impl FnMut(&[u8]) -> bool) -> Result<(), Problem> {
+    let (mut child, _group) = start(command.stderr(Stdio::null()))?;
+    let mut stdout = child.stdout.take().expect("stdout is piped");
+    let mut part = Vec::with_capacity(size);
+    while matches!(stdout.by_ref().take(size as u64).read_to_end(&mut part), Ok(count) if count > 0) {
+        if !each(&part) {
+            let _ = child.kill();
+            let _ = child.wait();
+            return Ok(());
+        }
+        part.clear();
+    }
+    match child.wait() {
+        Ok(status) if status.success() => Ok(()),
+        _ => Err(format!("{} stopped with an error.", name_of(&command)).as_str().into()),
+    }
+}
+
 /// Runs `command` to its end and gives every line it prints to `on_line`.
 /// When it fails, `detail` holds the last lines of its error output.
 pub fn run(mut command: Command, cancel: &AtomicBool, mut on_line: impl FnMut(&str)) -> Result<(), Problem> {
-    let name = Path::new(command.get_program()).file_name().unwrap_or_default().to_string_lossy().into_owned();
-    let mut child = command.stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().map_err(|error| Problem {
-        text: format!("{name} is missing or blocked. Close Armori Hub and open it again to get it back."),
-        detail: error.to_string(),
-    })?;
-    let mut group = Group::around(&child);
+    let name = name_of(&command);
+    let (mut child, mut group) = start(command.stderr(Stdio::piped()))?;
 
     let stderr = child.stderr.take().expect("stderr is piped");
     let errors = std::thread::spawn(move || {

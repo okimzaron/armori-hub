@@ -2,12 +2,17 @@
 
 mod convert;
 mod download;
+mod effects;
+mod hotkeys;
 mod jobs;
 mod mic;
 mod mic_page;
 mod output;
 mod process;
 mod setup;
+mod sound;
+mod voice;
+mod voice_page;
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -24,14 +29,16 @@ use jobs::{lock, Jobs, Work};
 use mic_page::Mic;
 use process::{Problem, Tools};
 use setup::Setup;
+use voice_page::Changing;
 
 type Hub<'a> = State<'a, Arc<Jobs>>;
 
-#[derive(Default, Serialize, Deserialize)]
+#[derive(Clone, Default, Serialize, Deserialize)]
 #[serde(default)]
 struct Settings {
     folder: Option<PathBuf>,
     mic: mic::MicSettings,
+    voice: voice::VoiceSettings,
 }
 
 /// Tests keep everything in their own folder.
@@ -60,24 +67,34 @@ fn save_settings(path: &Path, settings: &Settings) -> std::io::Result<()> {
     fs::rename(new, path)
 }
 
-/// Changes some settings and saves them all.
+/// Changes some settings, and saves them all. When that does not work, everything stays as it was.
+/// Hotkeys are set on the main thread, so never call this from there: it would wait for itself.
 fn change_settings(app: &AppHandle, edit: impl FnOnce(&mut Settings)) -> Result<(), String> {
     let state = app.state::<Mutex<Settings>>();
     let mut settings = lock(&state);
-    edit(&mut settings);
-    save_settings(&settings_file(app)?, &settings).map_err(|error| format!("Could not save that setting. ({error})"))
+    let mut new = settings.clone();
+    edit(&mut new);
+    hotkeys::change(app, &settings, &new)?;
+    if let Err(error) = save_settings(&settings_file(app)?, &new) {
+        let _ = hotkeys::change(app, &new, &settings);
+        return Err(format!("Could not save that setting. ({error})"));
+    }
+    *settings = new;
+    Ok(())
 }
 
 /// What the page needs when it opens.
-#[tauri::command]
-fn load_state(jobs: Hub, setup: State<Arc<Setup>>, settings: State<Mutex<Settings>>, mic: State<Mic>) -> Value {
+#[tauri::command(async)]
+fn load_state(jobs: Hub, setup: State<Arc<Setup>>, settings: State<Mutex<Settings>>, off: State<hotkeys::Off>) -> Value {
+    let settings = lock(&settings).clone();
     json!({
         "folder": lock(&jobs.folder).as_path(),
         "jobs": jobs.all(),
         "formats": { "video": convert::VIDEO_OUT, "audio": convert::AUDIO_OUT, "picture": convert::PICTURE_OUT },
         "setup": setup.progress(),
-        "mic": lock(&settings).mic,
-        "hotkeyProblem": mic.hotkey_problem,
+        "mic": settings.mic,
+        "voice": settings.voice,
+        "hotkeysOff": off.0,
     })
 }
 
@@ -109,8 +126,8 @@ fn check_files(paths: Vec<PathBuf>) -> Vec<PickedFile> {
 }
 
 #[tauri::command(async)]
-fn pick_files(app: AppHandle) -> Vec<PickedFile> {
-    let picked = app.dialog().file().set_title("Pick files to convert").blocking_pick_files();
+fn pick_files(app: AppHandle, title: &str) -> Vec<PickedFile> {
+    let picked = app.dialog().file().set_title(title).blocking_pick_files();
     check_files(picked.into_iter().flatten().filter_map(|file| file.into_path().ok()).collect())
 }
 
@@ -212,10 +229,12 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     app.manage(setup);
     app.manage(tools);
 
-    let hotkey = settings.mic.hotkey.clone();
+    app.manage(Mic::default());
+    app.manage(Changing::default());
+    // Another app may have taken a hotkey in the meantime. Then the page says so.
+    app.manage(hotkeys::start(&handle, &settings));
     app.manage(Mutex::new(settings));
-    // Another app may have taken the hotkey in the meantime. Then the mic page says so.
-    app.manage(Mic::new(mic_page::use_hotkey(&handle, &hotkey).err()));
+    voice_page::follow_settings(&handle);
     Ok(())
 }
 
@@ -251,6 +270,7 @@ fn on_window_event(window: &tauri::Window, event: &WindowEvent) {
         app.exit(0);
     });
 }
+
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _, _| {
@@ -282,6 +302,11 @@ pub fn run() {
             mic_page::set_mic_muted,
             mic_page::hear_myself,
             mic_page::save_mic_settings,
+            voice_page::voice_now,
+            voice_page::find_cable,
+            voice_page::save_voice_settings,
+            voice_page::play_sound,
+            voice_page::open_help,
         ])
         .run(tauri::generate_context!())
         .expect("Armori Hub could not start");
@@ -296,7 +321,7 @@ mod tests {
         let folder = tempfile::tempdir().unwrap();
         let path = folder.path().join("new").join("settings.json");
         assert!(load_settings(&path).folder.is_none());
-        let settings = Settings { folder: Some("D:\\Videos".into()), mic: mic::MicSettings { hotkey: "F9".into(), ..Default::default() } };
+        let settings = Settings { folder: Some("D:\\Videos".into()), mic: mic::MicSettings { hotkey: "F9".into(), ..Default::default() }, ..Default::default() };
         save_settings(&path, &settings).unwrap();
         assert_eq!(load_settings(&path).folder, settings.folder);
         assert_eq!(load_settings(&path).mic, settings.mic);
@@ -304,6 +329,11 @@ mod tests {
         fs::write(&path, r#"{"folder":"D:\\Videos"}"#).unwrap();
         assert_eq!(load_settings(&path).folder, settings.folder);
         assert!(load_settings(&path).mic.sounds);
+        // The one of 0.2.0 had no voice. Later versions may forget things about a sound.
+        fs::write(&path, r#"{"mic":{"hotkey":"F9"},"voice":{"voice":"robot","sounds":[{"path":"a.mp3"}]}}"#).unwrap();
+        let settings = load_settings(&path);
+        assert_eq!((settings.mic.hotkey.as_str(), settings.voice.voice), ("F9", effects::Voice::Robot));
+        assert_eq!((settings.voice.sound_volume, settings.voice.sounds.len()), (70, 1));
         fs::write(&path, "{ broken").unwrap();
         assert!(load_settings(&path).folder.is_none());
     }

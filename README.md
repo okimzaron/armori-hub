@@ -1,10 +1,11 @@
 # Armori Hub
 
-One small Windows app for the little tools you would otherwise need ten apps for. It has three so far:
+One small Windows app for the little tools you would otherwise need ten apps for. It has four so far:
 
 - **Converter:** videos, sounds and pictures to other file types. Drop files anywhere in the window.
 - **Downloads:** a video as MP4, or only its sound as MP3, from YouTube, Twitch, X and many other sites.
 - **Mic:** the volume and mute of your mic for every app at once, a mute hotkey, and hearing yourself.
+- **Voice:** a voice changer, and sound files that play through your mic, each with its own hotkey.
 
 Only download videos that are yours or that you have permission to save.
 
@@ -21,6 +22,18 @@ It has no telemetry. Converting happens on this computer, and the mic is never r
 - **Mic volume and mute** are the ones of Windows, so Discord, games and calls all follow them. When you close the app while it muted your mic, it asks if you want to unmute.
 - **The mute hotkey** works while the app is open, also when it is minimized. A game that runs as administrator can keep it from working.
 - **Hear yourself** needs headphones. On speakers it squeals.
+
+### The voice changer
+
+Other apps can only hear the new voice through a pretend mic. [VB-CABLE](https://vb-audio.com/Cable/) is a free one, and the Voice page links to it. It is not part of this app.
+
+1. Download it, unpack the zip, right-click the setup program and pick **Run as administrator**. Restart the PC.
+2. If you hear nothing after that, Windows has picked the cable as your speaker. Pick your headphones again. The Voice page shows a button for it.
+3. Turn the voice on, and pick the mic it names (**CABLE Output**) in Discord or your game.
+
+- **Sounds** can be any sound or video file. They also play while your mic is muted. Only one plays at a time.
+- **If Discord cuts your sounds off,** turn off its noise suppression.
+- **Your real mic and headphones** are the ones Windows uses for everything.
 
 ## Building it
 
@@ -43,8 +56,9 @@ The tests need the same programs in `src-tauri\bin`. `tools\get-tools.ps1` copie
 ```powershell
 npm.cmd test
 cd src-tauri; cargo test --lib     # converts real files to every type
-cd src-tauri; cargo test --lib -- --ignored real_mic   # needs a mic and a speaker
+cd src-tauri; cargo test --lib -- --ignored real_   # needs a mic and a speaker
 tools\check-app.ps1 -Online        # clicks through the built app
+tools\check-app.ps1 -Voice         # the voice page, with the speaker in place of VB-CABLE
 tools\check-app.ps1 -FirstStart    # the first start, with the real download
 ```
 
@@ -53,13 +67,18 @@ tools\check-app.ps1 -FirstStart    # the first start, with the real download
 | Path | What it does |
 |---|---|
 | `src/tools/all.ts` | The list of tools. A new tool gets one line here |
-| `src/tools/converter.ts`, `downloads.ts`, `mic.ts` | One file for each tool's page |
+| `src/tools/converter.ts`, `downloads.ts`, `mic.ts`, `voice.ts` | One file for each tool's page |
+| `src/ui/controls.ts` | Sliders, the level bar and recording a hotkey |
 | `src/ui/jobList.ts` | The list with progress, Show, Cancel and Try again |
 | `src-tauri/src/convert.rs` | Converting, with FFmpeg |
 | `src-tauri/src/download.rs` | Downloading, with yt-dlp, and its errors in plain words |
 | `src-tauri/src/jobs.rs` | The waiting line: two converts and two downloads at once |
 | `src-tauri/src/mic.rs` | Mic volume, mute, level and hearing yourself |
-| `src-tauri/src/mic_page.rs` | What the mic page can call, and the hotkey |
+| `src-tauri/src/voice.rs` | The voice changer: mic in, new voice and sounds out |
+| `src-tauri/src/effects.rs` | The voices themselves: pitch, robot, radio, cave, monster |
+| `src-tauri/src/sound.rs` | Finds and opens mics, speakers and the cable |
+| `src-tauri/src/mic_page.rs`, `voice_page.rs` | What those two pages can call |
+| `src-tauri/src/hotkeys.rs` | All hotkeys, for mute and for sounds |
 | `src-tauri/src/setup.rs` | Downloads the tools on the first start |
 | `src-tauri/installer-hooks.nsh` | Removes the tools again when you uninstall |
 | `src-tauri/src/output.rs` | Saves finished files without overwriting anything |

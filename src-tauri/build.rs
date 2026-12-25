@@ -19,6 +19,11 @@ const COMMANDS: &[&str] = &[
     "set_mic_muted",
     "hear_myself",
     "save_mic_settings",
+    "voice_now",
+    "find_cable",
+    "save_voice_settings",
+    "play_sound",
+    "open_help",
 ];
 
 fn main() {

@@ -1,20 +1,19 @@
 //! The microphone: its volume and mute in Windows, and hearing yourself.
 //! Nothing is ever recorded or saved.
 
-use std::collections::VecDeque;
 use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::thread::JoinHandle;
 
 use serde::{Deserialize, Serialize};
-use wasapi::{Device, DeviceEnumerator, Direction, SampleType, StreamMode, WasapiError, WaveFormat};
+use wasapi::{Device, Direction, WasapiError};
 use windows::core::PCWSTR;
 use windows::Win32::Media::Audio::Endpoints::IAudioEndpointVolume;
 use windows::Win32::Media::Audio::{PlaySoundW, SND_ASYNC, SND_MEMORY, SND_NODEFAULT};
 use windows::Win32::System::Com::CLSCTX_ALL;
-use windows::Win32::System::Threading::{GetCurrentThread, SetThreadPriority, THREAD_PRIORITY_TIME_CRITICAL};
 
 use crate::jobs::lock;
+use crate::sound::{factor, find, hurry, list, plain, Ear, Named, Speaker, RATE};
 
 /// What the user chose on the mic page. An empty id means the Windows default.
 #[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
@@ -36,12 +35,6 @@ impl Default for MicSettings {
 }
 
 #[derive(Serialize)]
-pub struct Named {
-    id: String,
-    name: String,
-}
-
-#[derive(Serialize)]
 pub struct Devices {
     mics: Vec<Named>,
     outputs: Vec<Named>,
@@ -57,35 +50,12 @@ pub struct MicState {
     pub peak: f32,
 }
 
-/// Windows wants this once on every thread that touches sound.
-fn use_sound() {
-    thread_local!(static READY: bool = wasapi::initialize_mta().is_ok());
-    READY.with(|_| {});
-}
-
-fn find(id: &str, direction: Direction) -> Result<Device, WasapiError> {
-    use_sound();
-    let all = DeviceEnumerator::new()?;
-    if id.is_empty() {
-        all.get_default_device(direction)
-    } else {
-        all.get_device(id)
-    }
-}
-
 fn volume_of(device: &Device) -> Result<IAudioEndpointVolume, WasapiError> {
     // SAFETY: a plain COM call on a device that is alive.
     Ok(unsafe { device.as_immdevice().Activate(CLSCTX_ALL, None)? })
 }
 
 pub fn devices() -> Result<Devices, String> {
-    let list = |direction| -> Result<Vec<Named>, WasapiError> {
-        use_sound();
-        let found = DeviceEnumerator::new()?.get_device_collection(direction)?;
-        // A device can disappear while the list is read. Then it is simply not in the list.
-        let named = |device: Device| Some(Named { id: device.get_id().ok()?, name: device.get_friendlyname().ok()? });
-        Ok(found.into_iter().flatten().filter_map(named).collect())
-    };
     Ok(Devices { mics: list(Direction::Capture).map_err(plain)?, outputs: list(Direction::Render).map_err(plain)? })
 }
 
@@ -121,20 +91,6 @@ pub fn set_muted(id: &str, muted: bool) -> Result<(), String> {
         Ok(unsafe { volume_of(&find(id, Direction::Capture)?)?.SetMute(muted, std::ptr::null())? })
     };
     write().map_err(plain)
-}
-
-/// Says in plain words what Windows said in numbers.
-fn plain(error: WasapiError) -> String {
-    let code = match &error {
-        WasapiError::Windows(error) => error.code().0 as u32,
-        _ => return format!("The mic did not work ({error})."),
-    };
-    match code {
-        0x8007_0005 => "Windows is blocking the mic. Open Settings > Privacy & security > Microphone and allow desktop apps.".into(),
-        0x8007_0490 | 0x8889_0004 | 0x8007_0057 => "That mic or speaker is not plugged in. Pick another one.".into(),
-        0x8889_000A => "Another app is using this mic or speaker all by itself. Close that app first.".into(),
-        _ => format!("The mic did not work (Windows error {code:08X})."),
-    }
 }
 
 /// Sends the mic to your headphones until it is dropped.
@@ -179,62 +135,18 @@ impl Drop for Monitor {
     }
 }
 
-const RATE: usize = 48_000;
-const FRAME: usize = 8; // two channels of 32-bit float
-/// This much sound waits in the speaker, so a short hiccup is not heard.
-const CUSHION: usize = RATE * 25 / 1000;
-/// More than this is an echo you would notice, so the oldest sound is skipped.
-const TOO_LATE: usize = RATE * 70 / 1000;
-
-/// Copies sound from the mic to a speaker until `stop`. Windows changes both to our format.
+/// Copies sound from the mic to a speaker until `stop`.
 fn play_through(mic: &str, output: &str, loudness: &AtomicU8, stop: &AtomicBool) -> Result<(), WasapiError> {
-    let format = WaveFormat::new(32, 32, SampleType::Float, RATE, 2, None);
-    let mut input = find(mic, Direction::Capture)?.get_iaudioclient()?;
-    let mode = StreamMode::EventsShared { autoconvert: true, buffer_duration_hns: 0 };
-    input.initialize_client(&format, Direction::Capture, mode, None)?;
-    let sound_came = input.set_get_eventhandle()?;
-    let reader = input.get_audiocaptureclient()?;
-
-    let mut speaker = find(output, Direction::Render)?.get_iaudioclient()?;
-    let mode = StreamMode::PollingShared { autoconvert: true, buffer_duration_hns: 2_000_000 };
-    speaker.initialize_client(&format, Direction::Render, mode, None)?;
-    let writer = speaker.get_audiorenderclient()?;
-
-    // SAFETY: only changes this thread. A busy game must not make the sound crackle.
-    let _ = unsafe { SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_TIME_CRITICAL) };
-    let silence = vec![0; CUSHION * FRAME];
-    let mut sound = VecDeque::new();
-    writer.write_to_device(&silence, None)?;
-    speaker.start_stream()?;
-    input.start_stream()?;
+    let mut ear = Ear::open(&find(mic, Direction::Capture)?)?;
+    let mut speaker = Speaker::open(&find(output, Direction::Render)?)?;
+    hurry();
     while !stop.load(Ordering::SeqCst) {
-        let _ = sound_came.wait_for_event(100);
-        while reader.get_next_packet_size()?.unwrap_or(0) > 0 {
-            reader.read_from_device_to_deque(&mut sound)?;
-        }
-        let waiting = speaker.get_current_padding()? as usize;
-        if waiting == 0 {
-            writer.write_to_device(&silence, None)?;
-        }
-        let too_much = (waiting + sound.len() / FRAME).saturating_sub(TOO_LATE);
-        sound.drain(..(too_much * FRAME).min(sound.len()));
-        change_loudness(&mut sound, loudness.load(Ordering::Relaxed));
-        let frames = (sound.len() / FRAME).min(speaker.get_available_space_in_frames()? as usize);
-        writer.write_to_device_from_deque(frames, &mut sound, None)?;
-        sound.clear();
+        let mut sound = ear.listen()?;
+        let factor = factor(loudness.load(Ordering::Relaxed));
+        sound.iter_mut().for_each(|sample| *sample *= factor);
+        speaker.play(&sound)?;
     }
-    let _ = input.stop_stream();
-    let _ = speaker.stop_stream();
     Ok(())
-}
-
-fn change_loudness(sound: &mut VecDeque<u8>, loudness: u8) {
-    // Ears hear loudness as a curve, so half way on the slider is a quarter of the strength.
-    let factor = (f32::from(loudness.min(100)) / 100.0).powi(2);
-    for sample in sound.make_contiguous().chunks_exact_mut(4) {
-        let value = f32::from_le_bytes([sample[0], sample[1], sample[2], sample[3]]);
-        sample.copy_from_slice(&(value * factor).clamp(-1.0, 1.0).to_le_bytes());
-    }
 }
 
 pub enum Tone {
@@ -286,16 +198,6 @@ mod tests {
     use std::time::Duration;
 
     #[test]
-    fn loudness_changes_the_sound() {
-        let mut sound: VecDeque<u8> = [0.8f32, -0.4].iter().flat_map(|value| value.to_le_bytes()).collect();
-        change_loudness(&mut sound, 50);
-        let bytes: Vec<u8> = sound.iter().copied().collect();
-        assert_eq!(f32::from_le_bytes(bytes[..4].try_into().unwrap()), 0.2);
-        change_loudness(&mut sound, 0);
-        assert!(sound.iter().all(|byte| *byte & 0x7f == 0)); // 0 and -0
-    }
-
-    #[test]
     fn unknown_devices_get_plain_words() {
         assert!(state("nonsense").unwrap_err().contains("not plugged in"), "{:?}", state("nonsense"));
     }
@@ -305,6 +207,7 @@ mod tests {
     #[test]
     #[ignore]
     fn real_mic() {
+        let _alone = lock(&crate::sound::REAL_DEVICES);
         let before = state("").unwrap();
         let list = devices().unwrap();
         assert!(list.mics.iter().any(|mic| mic.id == before.id) && !list.outputs.is_empty());

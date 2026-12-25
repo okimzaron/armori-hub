@@ -1,6 +1,7 @@
 # Starts the built app with its own settings and test files, checks it, and closes it.
 # -Online also downloads videos. -FirstStart checks only the first start, with the real 170 MB download.
-param([string]$Exe = "$PSScriptRoot\..\src-tauri\target\release\armori-hub.exe", [switch]$Online, [switch]$FirstStart)
+# -Voice checks only the voice page. The speaker then plays the part of VB-CABLE.
+param([string]$Exe = "$PSScriptRoot\..\src-tauri\target\release\armori-hub.exe", [switch]$Online, [switch]$FirstStart, [switch]$Voice)
 $root = Split-Path $PSScriptRoot
 $bin = "$root\src-tauri\bin"
 $in = "$root\test-data\in"
@@ -26,6 +27,21 @@ $env:ARMORI_HUB_DATA_DIR = $data
 $env:WEBVIEW2_USER_DATA_FOLDER = "$data\webview"
 $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = '--remote-debugging-port=9444'
 $env:YTM_TEST_PORT = '9444'
+if ($Voice) {
+  $env:ARMORI_HUB_CABLE = 'Speakers'
+  $code = 0
+  $after = @()
+  foreach ($round in 'first', 'again') {
+    $app = Start-Process $Exe -PassThru
+    node "$PSScriptRoot\check_voice.mjs" $in "$data\shots" $round @after | Tee-Object -Variable lines
+    if ($LASTEXITCODE) { $code = 1 }
+    if ($lines -match '^mic before:.* muted$') { $after = @('leave-muted') }
+    $app.Kill() # closing would ask about the mic, which stays muted until the second round is over
+    [void]$app.WaitForExit(8000)
+  }
+  Remove-Item Env:ARMORI_HUB_CABLE
+  exit $code
+}
 $app = Start-Process $Exe -PassThru
 $extra = @()
 if ($Online) { $extra += '--online' }

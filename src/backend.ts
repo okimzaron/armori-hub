@@ -25,18 +25,27 @@ export type MicSettings = { mic: string; output: string; loudness: number; hotke
 export type MicNow = { id: string; name: string; volume: number; muted: boolean; peak: number; hearing: boolean; problem: string | null };
 export type Device = { id: string; name: string };
 
+export type VoiceName = "plain" | "monster" | "robot" | "radio" | "cave";
+export type Sound = { path: string; name: string; hotkey: string };
+/** `pitch` is in half steps, -12 to 12. */
+export type VoiceSettings = { on: boolean; voice: VoiceName; pitch: number; hear: boolean; sound_volume: number; sounds: Sound[] };
+export type VoiceNow = { on: boolean; problem: string | null; level: number; playing: string | null };
+/** `mic` is the name that other apps show. `silences`: Windows plays everything into the cable. */
+export type Cable = { mic: string; silences: boolean };
+
 export type StartState = {
   folder: string;
   jobs: Job[];
   formats: Record<Kind, string[]>;
   setup: Setup;
   mic: MicSettings;
-  hotkeyProblem: string | null;
+  voice: VoiceSettings;
+  hotkeysOff: string[];
 };
 
 export const backend = {
   loadState: () => invoke<StartState>("load_state"),
-  pickFiles: () => invoke<PickedFile[]>("pick_files"),
+  pickFiles: (title: string) => invoke<PickedFile[]>("pick_files", { title }),
   checkFiles: (paths: string[]) => invoke<PickedFile[]>("check_files", { paths }),
   pickFolder: () => invoke<string>("pick_folder"),
   openFolder: () => invoke<void>("open_folder"),
@@ -55,4 +64,9 @@ export const backend = {
   setMicMuted: (muted: boolean) => invoke<void>("set_mic_muted", { muted }),
   hearMyself: (on: boolean) => invoke<void>("hear_myself", { on }),
   saveMicSettings: (settings: MicSettings) => invoke<void>("save_mic_settings", { settings }),
+  voiceNow: () => invoke<VoiceNow>("voice_now"),
+  findCable: () => invoke<Cable | null>("find_cable"),
+  saveVoiceSettings: (settings: VoiceSettings) => invoke<void>("save_voice_settings", { settings }),
+  playSound: (path: string) => invoke<void>("play_sound", { path }),
+  openHelp: (page: "cable" | "sound") => invoke<void>("open_help", { page }),
 };

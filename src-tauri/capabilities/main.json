@@ -23,6 +23,11 @@
     "allow-set-mic-volume",
     "allow-set-mic-muted",
     "allow-hear-myself",
-    "allow-save-mic-settings"
+    "allow-save-mic-settings",
+    "allow-voice-now",
+    "allow-find-cable",
+    "allow-save-voice-settings",
+    "allow-play-sound",
+    "allow-open-help"
   ]
 }

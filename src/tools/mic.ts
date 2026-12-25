@@ -1,8 +1,9 @@
 /** The mic page. Volume and mute are the ones of Windows, so they count in Discord, games and everything else. */
 import { listen } from "@tauri-apps/api/event";
 import { backend, type MicNow, type MicSettings } from "../backend.ts";
+import { makeLevel, makeSlider, recordHotkey } from "../ui/controls.ts";
 import { icon, make, notify } from "../ui/dom.ts";
-import { describeHotkey, readHotkey } from "./hotkey.ts";
+import { describeHotkey } from "./hotkey.ts";
 import type { Tool } from "./tool.ts";
 
 const FAST = 66; // while you look at the page, so the level bar is smooth
@@ -22,7 +23,7 @@ export const mic: Tool = {
     picker.setAttribute("aria-label", "Mic");
     const mute = make("button", { className: "mute" });
     const volume = makeSlider("Mic volume", (value) => backend.setMicVolume(value).catch(say));
-    const level = make("div", { className: "level" }, make("div"));
+    const level = makeLevel();
     const trouble = make("p", { className: "bad", hidden: true });
     trouble.setAttribute("role", "status");
     mute.addEventListener("click", async () => {
@@ -35,30 +36,15 @@ export const mic: Tool = {
     const setKey = make("button");
     const noKey = make("button", { className: "quiet" }, "Remove");
     const sounds = make("input", { type: "checkbox", checked: settings.sounds });
-    let recording = false;
-    const showKey = () => {
+    const showKey = (recording = false) => {
       keyText.textContent = recording ? "Press the keys now, or Esc to stop" : settings.hotkey ? describeHotkey(settings.hotkey) : "None yet";
       setKey.textContent = recording ? "Stop" : settings.hotkey ? "Change" : "Set a hotkey";
       noKey.hidden = recording || !settings.hotkey;
     };
-    const record = (on: boolean) => {
-      recording = on;
-      showKey();
-    };
-    setKey.addEventListener("click", () => record(!recording));
-    setKey.addEventListener("blur", () => record(false));
+    recordHotkey(setKey, showKey, (hotkey) => save({ hotkey }));
     noKey.addEventListener("click", () => save({ hotkey: "" }));
     sounds.addEventListener("change", () => save({ sounds: sounds.checked }));
-    window.addEventListener("keydown", (event) => {
-      if (!recording) return;
-      event.preventDefault();
-      if (event.code === "Escape") return record(false);
-      const read = readHotkey(event);
-      if (!read) return;
-      if ("problem" in read) return notify(read.problem);
-      record(false);
-      save({ hotkey: read.hotkey });
-    });
+
 
     // ---- Hear yourself
     const hear = make("button");
@@ -102,7 +88,7 @@ export const mic: Tool = {
         problem = String(error);
       }
       const muted = now?.muted ?? false;
-      badge(muted ? "Muted" : "");
+      badge(muted ? "Muted" : "", true);
       if (page.hidden) return;
       trouble.hidden = !problem;
       if (trouble.textContent !== problem) trouble.textContent = problem;
@@ -112,7 +98,7 @@ export const mic: Tool = {
         mute.replaceChildren(icon(muted ? "micOff" : "mic"), muted ? "Muted. Click to talk" : "On. Click to mute");
       }
       if (now) volume.show(now.volume);
-      (level.firstElementChild as HTMLElement).style.width = `${loudnessPercent(now?.peak ?? 0)}%`;
+      level.show(now?.peak ?? 0);
       const text = now?.hearing ? "Stop" : "Hear yourself";
       if (hear.textContent !== text) hear.textContent = text;
       hear.className = now?.hearing ? "" : "main";
@@ -131,7 +117,7 @@ export const mic: Tool = {
         { className: "card" },
         make("div", { className: "controls" }, picker, mute),
         make("label", { className: "slide" }, "Volume", volume.input, volume.number),
-        level,
+        level.element,
         make("p", { className: "hint" }, "The bar moves while an app uses your mic, or while you hear yourself."),
       ),
       make(
@@ -151,7 +137,6 @@ export const mic: Tool = {
       ),
     );
     showKey();
-    if (state.hotkeyProblem) notify(`Your mute hotkey is off. ${state.hotkeyProblem}`);
     fillLists();
     loop();
     navigator.mediaDevices?.addEventListener("devicechange", fillLists);
@@ -175,40 +160,4 @@ function fillList(list: HTMLSelectElement, devices: { id: string; name: string }
   if (chosen && !devices.some(({ id }) => id === chosen)) options.push(new Option("Not plugged in", chosen));
   list.replaceChildren(...options);
   list.value = chosen;
-}
-
-/** A 0 to 100 slider. It sends one value at a time, and stays where your hand is while you drag. */
-function makeSlider(label: string, send: (value: number) => Promise<unknown>) {
-  const input = make("input", { type: "range", min: "0", max: "100" });
-  input.setAttribute("aria-label", label);
-  const number = make("output");
-  let wanted: number | undefined;
-  let sending = false;
-  const paint = () => (number.textContent = `${input.value}%`);
-  input.addEventListener("input", async () => {
-    paint();
-    wanted = input.valueAsNumber;
-    if (sending) return;
-    sending = true;
-    while (wanted !== undefined) {
-      const value = wanted;
-      wanted = undefined;
-      await send(value);
-    }
-    sending = false;
-  });
-  return {
-    input,
-    number,
-    show(value: number) {
-      if (sending || input.matches(":active")) return;
-      input.valueAsNumber = value;
-      paint();
-    },
-  };
-}
-
-/** Ears hear a curve: -60 dB is about silence, 0 dB is the loudest there is. */
-function loudnessPercent(peak: number): number {
-  return peak <= 0 ? 0 : Math.max(0, 100 + (20 * Math.log10(peak) * 100) / 60);
 }

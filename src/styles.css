@@ -71,7 +71,8 @@ nav { display: grid; gap: 4px; }
 nav button { display: flex; align-items: center; gap: 10px; padding: 9px 12px; background: none; color: #b5b5bc; font-size: 14px; text-align: left; }
 nav button[aria-selected="true"] { background: var(--raised); color: #fff; }
 nav button[aria-selected="true"] svg { color: var(--accent); }
-.badge { margin-left: auto; padding: 1px 8px; border-radius: 99px; background: #4a1f24; color: var(--bad); font-size: 11px; font-weight: 600; }
+.badge { margin-left: auto; padding: 1px 8px; border-radius: 99px; background: #33254a; color: #cba6ff; font-size: 11px; font-weight: 600; }
+.badge.alarm { background: #4a1f24; color: var(--bad); }
 .badge:empty { display: none; }
 .folder { display: grid; gap: 6px; margin-top: auto; }
 .folder p { overflow-wrap: anywhere; font-size: 12px; }
@@ -125,8 +126,9 @@ main section[role="tabpanel"] { display: grid; grid-template-columns: minmax(0, 
 .card { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; padding: 16px; border-radius: 12px; background: var(--panel); }
 .card select { flex: 1 1 180px; min-width: 0; } /* long mic names are cut off */
 .bad { color: var(--bad); }
-.mute { display: flex; align-items: center; gap: 8px; min-width: 190px; justify-content: center; padding: 10px 16px; background: var(--accent); color: var(--on-accent); font-weight: 600; }
-.mute:hover { background: #b57aff; }
+.mute, .power { display: flex; align-items: center; gap: 8px; min-width: 190px; justify-content: center; padding: 10px 16px; font-weight: 600; }
+.mute, .power[data-on="true"] { background: var(--accent); color: var(--on-accent); }
+.mute:hover, .power[data-on="true"]:hover { background: #b57aff; }
 .mute[data-muted="true"] { background: #4a1f24; color: var(--bad); }
 .slide { display: grid; grid-template-columns: 70px minmax(0, 1fr) 44px; align-items: center; gap: 12px; }
 .slide output { color: var(--dim); font-variant-numeric: tabular-nums; text-align: right; }
@@ -134,6 +136,20 @@ main section[role="tabpanel"] { display: grid; grid-template-columns: minmax(0, 
 input { accent-color: var(--accent); margin: 0; }
 .level { height: 8px; border-radius: 4px; background: #2c2c30; overflow: hidden; }
 .level div { width: 0; height: 100%; border-radius: 4px; background: var(--accent); transition: width 70ms linear; }
+
+/* ---- Voice */
+
+.cards { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
+.card .choice { flex-wrap: wrap; justify-self: start; border-radius: 18px; }
+.card .controls h2 { margin-right: auto; }
+.card ol { display: grid; gap: 4px; margin: 0; padding-left: 20px; }
+.note.card { display: flex; }
+.sounds { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.sounds:empty { display: none; }
+.sounds li { display: flex; align-items: center; gap: 8px; padding: 6px; border-radius: 8px; background: #17171a; }
+.sounds span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sounds button { flex: none; }
+.play { min-width: 56px; }
 
 /* ---- Jobs */
 

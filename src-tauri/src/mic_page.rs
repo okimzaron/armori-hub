@@ -1,14 +1,14 @@
-//! What the mic page can call, and the mute hotkey that works in every app.
+//! What the mic page can call, and what the mute hotkey does.
 
 use std::collections::BTreeSet;
 use std::sync::Mutex;
 
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State};
-use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
 
 use crate::jobs::lock;
 use crate::mic::{self, Devices, MicSettings, MicState, Monitor, Tone};
+use crate::voice_page::follow_settings;
 use crate::{change_settings, Settings};
 
 #[derive(Default)]
@@ -16,13 +16,11 @@ pub struct Mic {
     monitor: Mutex<Option<Monitor>>,
     /// The mics that this app muted. Closing asks about them.
     muted_here: Mutex<BTreeSet<String>>,
-    /// Why the saved hotkey did not work when the app opened.
-    pub hotkey_problem: Option<String>,
 }
 
 impl Mic {
-    pub fn new(hotkey_problem: Option<String>) -> Mic {
-        Mic { hotkey_problem, ..Default::default() }
+    pub fn stop_hearing(&self) {
+        *lock(&self.monitor) = None;
     }
 }
 
@@ -73,25 +71,24 @@ pub fn set_mic_muted(app: AppHandle, muted: bool) -> Result<(), String> {
 }
 
 #[tauri::command(async)]
-pub fn hear_myself(app: AppHandle, mic: State<Mic>, on: bool) {
-    let mut monitor = lock(&mic.monitor);
-    *monitor = None; // stops the old one first
+pub fn hear_myself(app: AppHandle, mic: State<Mic>, on: bool) -> Result<(), String> {
+    mic.stop_hearing();
     if on {
-        *monitor = Some(Monitor::start(&settings(&app)));
+        let all = lock(&app.state::<Mutex<Settings>>()).clone();
+        if all.voice.on && all.voice.hear {
+            return Err("You already hear yourself through the Voice page.".into());
+        }
+        *lock(&mic.monitor) = Some(Monitor::start(&all.mic));
     }
+    Ok(())
 }
 
 #[tauri::command(async)]
 pub fn save_mic_settings(app: AppHandle, mic: State<Mic>, settings: MicSettings) -> Result<(), String> {
     let before = self::settings(&app);
-    if settings.hotkey != before.hotkey {
-        if let Err(problem) = use_hotkey(&app, &settings.hotkey) {
-            let _ = use_hotkey(&app, &before.hotkey);
-            return Err(problem);
-        }
-    }
     let new = settings.clone();
     change_settings(&app, |all| all.mic = new)?;
+    follow_settings(&app);
     let mut monitor = lock(&mic.monitor);
     if let Some(running) = monitor.as_ref() {
         running.set_loudness(settings.loudness);
@@ -103,24 +100,8 @@ pub fn save_mic_settings(app: AppHandle, mic: State<Mic>, settings: MicSettings)
     Ok(())
 }
 
-/// Makes this the only hotkey. An empty one switches it off.
-pub fn use_hotkey(app: &AppHandle, hotkey: &str) -> Result<(), String> {
-    let hotkeys = app.global_shortcut();
-    hotkeys.unregister_all().map_err(|error| error.to_string())?;
-    if hotkey.is_empty() {
-        return Ok(());
-    }
-    let pressed = |app: &AppHandle, _: &_, event: tauri_plugin_global_shortcut::ShortcutEvent| {
-        if event.state == ShortcutState::Pressed {
-            let app = app.clone();
-            std::thread::spawn(move || toggle(app));
-        }
-    };
-    hotkeys.on_shortcut(hotkey, pressed).map_err(|_| "Another app already uses that hotkey. Pick a different one.".into())
-}
-
 /// What the hotkey does.
-fn toggle(app: AppHandle) {
+pub fn toggle(app: AppHandle) {
     let settings = settings(&app);
     let muted = mic::state(&settings.mic).map(|now| !now.muted);
     let result = muted.and_then(|muted| set_mic_muted(app.clone(), muted).map(|()| muted));

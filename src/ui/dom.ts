@@ -22,6 +22,8 @@ const ICONS = {
   close: "M6 6l12 12M18 6 6 18",
   mic: "M12 4a3 3 0 0 0-3 3v4a3 3 0 0 0 6 0V7a3 3 0 0 0-3-3M6 11a6 6 0 0 0 12 0M12 17v3",
   micOff: "M12 4a3 3 0 0 0-3 3v4a3 3 0 0 0 6 0V7a3 3 0 0 0-3-3M6 11a6 6 0 0 0 12 0M12 17v3M4 4l16 16",
+  voice: "M4 10v4M8 7v10M12 4v16M16 7v10M20 10v4",
+  keyOff: "M10 6h10v12H10l-6-6zM13 10l4 4M17 10l-4 4",
 } as const;
 export type IconName = keyof typeof ICONS;
 

@@ -3,6 +3,7 @@ import { listen } from "@tauri-apps/api/event";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { backend, type Job, type Setup } from "./backend.ts";
 import { TOOLS } from "./tools/all.ts";
+import { describeHotkey } from "./tools/hotkey.ts";
 import type { ToolPage } from "./tools/tool.ts";
 import { byId, icon, make, notify } from "./ui/dom.ts";
 
@@ -48,7 +49,11 @@ for (const tool of TOOLS) {
   button.addEventListener("click", () => open(tool.id));
   byId("nav").append(button);
   byId("pages").append(page);
-  pages.set(tool.id, { page, button, tool: tool.build(page, state, (text) => (badge.textContent = text)) });
+  const showBadge = (text: string, bad = false) => {
+    badge.textContent = text;
+    badge.classList.toggle("alarm", bad);
+  };
+  pages.set(tool.id, { page, button, tool: tool.build(page, state, showBadge) });
 }
 const last = localStorage.getItem(LAST_TOOL) ?? "";
 open(pages.has(last) ? last : TOOLS[0].id);
@@ -57,6 +62,7 @@ const showJob = (job: Job) => pages.get(job.tool)?.tool.showJob?.(job);
 state.jobs.forEach(showJob);
 await listen<Job>("job", ({ payload }) => showJob(payload));
 
+if (state.hotkeysOff.length > 0) notify(`Another app took these hotkeys, so they are off: ${state.hotkeysOff.map(describeHotkey).join(", ")}`);
 showFolder(state.folder);
 byId("open-folder").addEventListener("click", () => backend.openFolder().catch((error) => notify(String(error))));
 byId("pick-folder").addEventListener("click", () => backend.pickFolder().then(showFolder, (error) => notify(String(error))));
