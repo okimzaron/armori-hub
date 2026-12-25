@@ -12,12 +12,16 @@ const COMMANDS: &[&str] = &[
     "retry_job",
     "show_job_file",
     "update_downloader",
+    "retry_setup",
+    "mic_devices",
+    "mic_state",
+    "set_mic_volume",
+    "set_mic_muted",
+    "hear_myself",
+    "save_mic_settings",
 ];
 
 fn main() {
-    if !std::path::Path::new("bin/ffmpeg.exe").exists() {
-        panic!("Run `tools\\get-tools.ps1` first: it fills src-tauri\\bin");
-    }
     tauri_build::try_build(
         tauri_build::Attributes::new()
             .app_manifest(tauri_build::AppManifest::new().commands(COMMANDS))

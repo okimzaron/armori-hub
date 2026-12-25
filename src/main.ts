@@ -1,7 +1,7 @@
 /** Starts the page: one button and one page for every tool in tools/all.ts. */
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
-import { backend, type Job } from "./backend.ts";
+import { backend, type Job, type Setup } from "./backend.ts";
 import { TOOLS } from "./tools/all.ts";
 import type { ToolPage } from "./tools/tool.ts";
 import { byId, icon, make, notify } from "./ui/dom.ts";
@@ -15,6 +15,7 @@ function open(id: string): void {
     button.setAttribute("aria-selected", String(other === id));
   }
   localStorage.setItem(LAST_TOOL, id);
+  pages.get(id)?.tool.opened?.();
 }
 
 function showFolder(folder: string): void {
@@ -22,18 +23,32 @@ function showFolder(folder: string): void {
   byId("folder").title = folder;
 }
 
+/** The bar on top while the app gets its tools, the first time it opens. */
+function showSetup({ state, text, percent }: Setup): void {
+  byId("setup").hidden = state === "ready";
+  byId("setup").dataset.state = state;
+  byId("setup-text").textContent = state === "working" ? `${text}: ${percent}%` : text;
+  byId<HTMLProgressElement>("setup-bar").value = percent;
+  byId("setup-bar").hidden = byId("setup-note").hidden = state !== "working";
+  byId("setup-retry").hidden = state !== "failed";
+}
+byId("setup-retry").addEventListener("click", () => backend.retrySetup());
+await listen<Setup>("setup", ({ payload }) => showSetup(payload));
+
 const state = await backend.loadState();
+showSetup(state.setup);
 for (const tool of TOOLS) {
   const page = make("section", { id: `page-${tool.id}`, hidden: true });
   page.setAttribute("role", "tabpanel");
   page.setAttribute("aria-label", tool.name);
-  const button = make("button", { id: `tab-${tool.id}` }, icon(tool.icon), tool.name);
+  const badge = make("span", { className: "badge" });
+  const button = make("button", { id: `tab-${tool.id}` }, icon(tool.icon), tool.name, badge);
   button.setAttribute("role", "tab");
   button.setAttribute("aria-controls", page.id);
   button.addEventListener("click", () => open(tool.id));
   byId("nav").append(button);
   byId("pages").append(page);
-  pages.set(tool.id, { page, button, tool: tool.build(page, state) });
+  pages.set(tool.id, { page, button, tool: tool.build(page, state, (text) => (badge.textContent = text)) });
 }
 const last = localStorage.getItem(LAST_TOOL) ?? "";
 open(pages.has(last) ? last : TOOLS[0].id);

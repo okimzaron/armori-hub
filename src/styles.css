@@ -71,6 +71,8 @@ nav { display: grid; gap: 4px; }
 nav button { display: flex; align-items: center; gap: 10px; padding: 9px 12px; background: none; color: #b5b5bc; font-size: 14px; text-align: left; }
 nav button[aria-selected="true"] { background: var(--raised); color: #fff; }
 nav button[aria-selected="true"] svg { color: var(--accent); }
+.badge { margin-left: auto; padding: 1px 8px; border-radius: 99px; background: #4a1f24; color: var(--bad); font-size: 11px; font-weight: 600; }
+.badge:empty { display: none; }
 .folder { display: grid; gap: 6px; margin-top: auto; }
 .folder p { overflow-wrap: anywhere; font-size: 12px; }
 .folder div { display: flex; gap: 6px; }
@@ -78,7 +80,21 @@ nav button[aria-selected="true"] svg { color: var(--accent); }
 /* ---- Pages */
 
 main { overflow-y: auto; }
-main section[role="tabpanel"] { display: grid; gap: 14px; max-width: 860px; margin: 0 auto; padding: 24px 28px; }
+#setup {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 6px 12px;
+  padding: 12px 28px;
+  border-bottom: 1px solid var(--line);
+  background: #15101c;
+}
+#setup .hint { grid-column: 1 / -1; font-size: 12px; }
+#setup[data-state="failed"] #setup-text { color: var(--bad); }
+main section[role="tabpanel"] { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; max-width: 860px; margin: 0 auto; padding: 24px 28px; }
 .hint { color: var(--dim); }
 .note { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .note button { flex: none; }
@@ -103,6 +119,21 @@ main section[role="tabpanel"] { display: grid; gap: 14px; max-width: 860px; marg
 .group ul { max-height: 150px; margin: 0; padding: 0; overflow-y: auto; list-style: none; }
 .group li { display: flex; align-items: center; justify-content: space-between; gap: 8px; color: var(--dim); }
 .group li span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* ---- Mic */
+
+.card { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; padding: 16px; border-radius: 12px; background: var(--panel); }
+.card select { flex: 1 1 180px; min-width: 0; } /* long mic names are cut off */
+.bad { color: var(--bad); }
+.mute { display: flex; align-items: center; gap: 8px; min-width: 190px; justify-content: center; padding: 10px 16px; background: var(--accent); color: var(--on-accent); font-weight: 600; }
+.mute:hover { background: #b57aff; }
+.mute[data-muted="true"] { background: #4a1f24; color: var(--bad); }
+.slide { display: grid; grid-template-columns: 70px minmax(0, 1fr) 44px; align-items: center; gap: 12px; }
+.slide output { color: var(--dim); font-variant-numeric: tabular-nums; text-align: right; }
+.check { display: flex; align-items: center; gap: 6px; margin-left: auto; }
+input { accent-color: var(--accent); margin: 0; }
+.level { height: 8px; border-radius: 4px; background: #2c2c30; overflow: hidden; }
+.level div { width: 0; height: 100%; border-radius: 4px; background: var(--accent); transition: width 70ms linear; }
 
 /* ---- Jobs */
 

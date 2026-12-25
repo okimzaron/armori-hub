@@ -20,6 +20,8 @@ const ICONS = {
   convert: "M4 9h13M13 5l4 4-4 4M20 15H7M11 11l-4 4 4 4",
   download: "M12 4v11M7.5 10.5 12 15l4.5-4.5M5 20h14",
   close: "M6 6l12 12M18 6 6 18",
+  mic: "M12 4a3 3 0 0 0-3 3v4a3 3 0 0 0 6 0V7a3 3 0 0 0-3-3M6 11a6 6 0 0 0 12 0M12 17v3",
+  micOff: "M12 4a3 3 0 0 0-3 3v4a3 3 0 0 0 6 0V7a3 3 0 0 0-3-3M6 11a6 6 0 0 0 12 0M12 17v3M4 4l16 16",
 } as const;
 export type IconName = keyof typeof ICONS;
 

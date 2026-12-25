@@ -6,8 +6,11 @@ export type Tool = {
   id: string;
   name: string;
   icon: IconName;
-  /** Fills the empty page of the tool. Called once, when the app opens. */
-  build: (page: HTMLElement, state: StartState) => ToolPage;
+  /**
+   * Fills the empty page of the tool. Called once, when the app opens.
+   * `badge` puts a short word on the tool's button, which every page shows. Empty takes it away.
+   */
+  build: (page: HTMLElement, state: StartState, badge: (text: string) => void) => ToolPage;
 };
 
 export type ToolPage = {
@@ -15,4 +18,6 @@ export type ToolPage = {
   addFiles?: (paths: string[]) => void;
   /** Gets every change of a background job that has the tool's id. */
   showJob?: (job: Job) => void;
+  /** Called every time the user goes to this page. */
+  opened?: () => void;
 };

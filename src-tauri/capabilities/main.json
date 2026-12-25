@@ -16,6 +16,13 @@
     "allow-cancel-job",
     "allow-retry-job",
     "allow-show-job-file",
-    "allow-update-downloader"
+    "allow-update-downloader",
+    "allow-retry-setup",
+    "allow-mic-devices",
+    "allow-mic-state",
+    "allow-set-mic-volume",
+    "allow-set-mic-muted",
+    "allow-hear-myself",
+    "allow-save-mic-settings"
   ]
 }

@@ -3,12 +3,16 @@
 mod convert;
 mod download;
 mod jobs;
+mod mic;
+mod mic_page;
 mod output;
 mod process;
+mod setup;
 
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::atomic::AtomicBool;
+use std::sync::{Arc, Mutex};
 
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -17,7 +21,9 @@ use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
 
 use convert::{kind_of, Kind, Quality};
 use jobs::{lock, Jobs, Work};
+use mic_page::Mic;
 use process::{Problem, Tools};
+use setup::Setup;
 
 type Hub<'a> = State<'a, Arc<Jobs>>;
 
@@ -25,12 +31,17 @@ type Hub<'a> = State<'a, Arc<Jobs>>;
 #[serde(default)]
 struct Settings {
     folder: Option<PathBuf>,
+    mic: mic::MicSettings,
 }
 
-/// Where the settings are. Tests use their own folder.
+/// Tests keep everything in their own folder.
+fn test_folder() -> Option<PathBuf> {
+    std::env::var_os("ARMORI_HUB_DATA_DIR").map(PathBuf::from)
+}
+
 fn settings_file(app: &AppHandle) -> Result<PathBuf, String> {
-    let folder = match std::env::var_os("ARMORI_HUB_DATA_DIR") {
-        Some(folder) => PathBuf::from(folder),
+    let folder = match test_folder() {
+        Some(folder) => folder,
         None => app.path().app_config_dir().map_err(|error| error.to_string())?,
     };
     Ok(folder.join("settings.json"))
@@ -49,13 +60,24 @@ fn save_settings(path: &Path, settings: &Settings) -> std::io::Result<()> {
     fs::rename(new, path)
 }
 
+/// Changes some settings and saves them all.
+fn change_settings(app: &AppHandle, edit: impl FnOnce(&mut Settings)) -> Result<(), String> {
+    let state = app.state::<Mutex<Settings>>();
+    let mut settings = lock(&state);
+    edit(&mut settings);
+    save_settings(&settings_file(app)?, &settings).map_err(|error| format!("Could not save that setting. ({error})"))
+}
+
 /// What the page needs when it opens.
 #[tauri::command]
-fn load_state(jobs: Hub) -> Value {
+fn load_state(jobs: Hub, setup: State<Arc<Setup>>, settings: State<Mutex<Settings>>, mic: State<Mic>) -> Value {
     json!({
         "folder": lock(&jobs.folder).as_path(),
         "jobs": jobs.all(),
         "formats": { "video": convert::VIDEO_OUT, "audio": convert::AUDIO_OUT, "picture": convert::PICTURE_OUT },
+        "setup": setup.progress(),
+        "mic": lock(&settings).mic,
+        "hotkeyProblem": mic.hotkey_problem,
     })
 }
 
@@ -97,8 +119,7 @@ fn pick_files(app: AppHandle) -> Vec<PickedFile> {
 fn pick_folder(app: AppHandle, jobs: Hub) -> Result<PathBuf, String> {
     let picked = app.dialog().file().set_title("Save new files here").blocking_pick_folder();
     if let Some(folder) = picked.and_then(|folder| folder.into_path().ok()) {
-        let settings = Settings { folder: Some(folder.clone()) };
-        save_settings(&settings_file(&app)?, &settings).map_err(|error| error.to_string())?;
+        change_settings(&app, |settings| settings.folder = Some(folder.clone()))?;
         *lock(&jobs.folder) = folder;
     }
     Ok(lock(&jobs.folder).clone())
@@ -155,8 +176,15 @@ fn retry_job(jobs: Hub, id: u32) {
 }
 
 #[tauri::command(async)]
-fn update_downloader(tools: State<Tools>) -> Result<String, String> {
+fn update_downloader(tools: State<Tools>, setup: State<Arc<Setup>>) -> Result<String, String> {
+    setup.wait(&AtomicBool::new(false)).map_err(plain)?;
     download::update(&tools).map_err(plain)
+}
+
+/// Tries again to get FFmpeg, Node and yt-dlp.
+#[tauri::command]
+fn retry_setup(setup: State<Arc<Setup>>) {
+    setup.begin();
 }
 
 fn plain(problem: Problem) -> String {
@@ -165,42 +193,64 @@ fn plain(problem: Problem) -> String {
 
 fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     let handle = app.handle().clone();
-    // Windows gives this path with \\?\ in front, and yt-dlp does not understand that.
-    let resources = app.path().resource_dir()?.join("bin");
-    let bin = resources.to_string_lossy().trim_start_matches(r"\\?\").to_string();
-    let tools = Tools(PathBuf::from(bin));
-    let folder = match load_settings(&settings_file(&handle)?).folder {
-        Some(folder) => folder,
+    let settings = load_settings(&settings_file(&handle)?);
+    let folder = match &settings.folder {
+        Some(folder) => folder.clone(),
         None => app.path().download_dir()?.join("Armori Hub"),
     };
     output::clean_up(&folder);
-    let tell = Box::new(move |update: &jobs::Update| drop(handle.emit("job", update)));
-    app.manage(Jobs::start(tools.clone(), folder, tell));
+    let data = match test_folder() {
+        Some(folder) => folder,
+        None => app.path().app_local_data_dir()?,
+    };
+    let tools = Tools(data.join("tools"));
+
+    let page = handle.clone();
+    let setup = Setup::start(&tools, Box::new(move |progress| drop(page.emit("setup", progress))));
+    let page = handle.clone();
+    app.manage(Jobs::start(tools.clone(), setup.clone(), folder, Box::new(move |update| drop(page.emit("job", update)))));
+    app.manage(setup);
     app.manage(tools);
+
+    let hotkey = settings.mic.hotkey.clone();
+    app.manage(Mutex::new(settings));
+    // Another app may have taken the hotkey in the meantime. Then the mic page says so.
+    app.manage(Mic::new(mic_page::use_hotkey(&handle, &hotkey).err()));
     Ok(())
 }
 
-/// Asks before closing while something is still being made.
+/// Asks before closing while something is still being made, and when the mic is still muted.
 fn on_window_event(window: &tauri::Window, event: &WindowEvent) {
     let WindowEvent::CloseRequested { api, .. } = event else { return };
-    let jobs = window.state::<Arc<Jobs>>().inner().clone();
-    if !jobs.busy() {
-        return;
-    }
     api.prevent_close();
-    let app = window.app_handle().clone();
-    let buttons = MessageDialogButtons::OkCancelCustom("Stop and close".into(), "Keep going".into());
-    let dialog = app.dialog().message("I'm still working on your files. Close anyway?");
-    dialog.title("Armori Hub").kind(MessageDialogKind::Warning).buttons(buttons).parent(window).show(move |close| {
-        if close {
+    let window = window.clone();
+    // Not on this thread: a question must not freeze the window behind it.
+    std::thread::spawn(move || {
+        let ask = |text: &str, yes: &str, no: &str| {
+            let buttons = MessageDialogButtons::OkCancelCustom(yes.into(), no.into());
+            let dialog = window.dialog().message(text).title("Armori Hub").kind(MessageDialogKind::Warning);
+            dialog.buttons(buttons).parent(&window).blocking_show()
+        };
+        let app = window.app_handle();
+        let jobs = app.state::<Arc<Jobs>>();
+        if jobs.busy() {
+            if !ask("I'm still working on your files. Close anyway?", "Stop and close", "Keep going") {
+                return;
+            }
             jobs.cancel_all();
             // Gives the tools a moment to stop, so no work folder stays behind.
             std::thread::sleep(std::time::Duration::from_millis(600));
-            app.exit(0);
         }
+        let muted = mic_page::still_muted(app);
+        let text = "Your mic is still muted in Windows, so no app can hear you.";
+        if !muted.is_empty() && ask(text, "Unmute and close", "Keep it muted") {
+            for mic in muted {
+                let _ = mic::set_muted(&mic, false);
+            }
+        }
+        app.exit(0);
     });
 }
-
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _, _| {
@@ -210,6 +260,7 @@ pub fn run() {
             }
         }))
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .setup(setup)
         .on_window_event(on_window_event)
         .invoke_handler(tauri::generate_handler![
@@ -224,6 +275,13 @@ pub fn run() {
             retry_job,
             show_job_file,
             update_downloader,
+            retry_setup,
+            mic_page::mic_devices,
+            mic_page::mic_state,
+            mic_page::set_mic_volume,
+            mic_page::set_mic_muted,
+            mic_page::hear_myself,
+            mic_page::save_mic_settings,
         ])
         .run(tauri::generate_context!())
         .expect("Armori Hub could not start");
@@ -238,8 +296,14 @@ mod tests {
         let folder = tempfile::tempdir().unwrap();
         let path = folder.path().join("new").join("settings.json");
         assert!(load_settings(&path).folder.is_none());
-        save_settings(&path, &Settings { folder: Some("D:\\Videos".into()) }).unwrap();
-        assert_eq!(load_settings(&path).folder, Some("D:\\Videos".into()));
+        let settings = Settings { folder: Some("D:\\Videos".into()), mic: mic::MicSettings { hotkey: "F9".into(), ..Default::default() } };
+        save_settings(&path, &settings).unwrap();
+        assert_eq!(load_settings(&path).folder, settings.folder);
+        assert_eq!(load_settings(&path).mic, settings.mic);
+        // The file of version 0.1.0 had only the folder.
+        fs::write(&path, r#"{"folder":"D:\\Videos"}"#).unwrap();
+        assert_eq!(load_settings(&path).folder, settings.folder);
+        assert!(load_settings(&path).mic.sounds);
         fs::write(&path, "{ broken").unwrap();
         assert!(load_settings(&path).folder.is_none());
     }

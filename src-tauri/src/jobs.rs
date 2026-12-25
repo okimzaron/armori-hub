@@ -12,6 +12,7 @@ use serde::Serialize;
 use crate::convert::{convert, Quality};
 use crate::download::{download, OUTDATED};
 use crate::process::{Problem, Tools, CANCELLED};
+use crate::setup::Setup;
 
 #[derive(Clone)]
 pub enum Work {
@@ -61,6 +62,7 @@ pub struct Jobs {
     converts: Sender<u32>,
     downloads: Sender<u32>,
     tools: Tools,
+    setup: Arc<Setup>,
     pub folder: Mutex<PathBuf>,
     tell: Tell,
 }
@@ -73,7 +75,7 @@ pub fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 }
 
 impl Jobs {
-    pub fn start(tools: Tools, folder: PathBuf, tell: Tell) -> Arc<Jobs> {
+    pub fn start(tools: Tools, setup: Arc<Setup>, folder: PathBuf, tell: Tell) -> Arc<Jobs> {
         let (converts, convert_line) = channel();
         let (downloads, download_line) = channel();
         let jobs = Arc::new(Jobs {
@@ -82,6 +84,7 @@ impl Jobs {
             converts,
             downloads,
             tools,
+            setup,
             folder: Mutex::new(folder),
             tell,
         });
@@ -205,6 +208,10 @@ impl Jobs {
     }
 
     fn carry_out(&self, id: u32, work: Work, cancel: &AtomicBool) -> Result<PathBuf, Problem> {
+        if self.setup.progress().state == crate::setup::State::Working {
+            self.change(id, |job| job.update.text = "Waiting for the tools".into());
+        }
+        self.setup.wait(cancel)?;
         let folder = lock(&self.folder).clone();
         match work {
             Work::Convert { path, format, quality } => {
@@ -244,6 +251,10 @@ mod tests {
     use crate::process::test_tools;
     use std::time::{Duration, Instant};
 
+    fn start(folder: PathBuf, tell: Tell) -> Arc<Jobs> {
+        Jobs::start(test_tools(), Setup::done(), folder, tell)
+    }
+
     fn wait_for(jobs: &Jobs, id: u32, state: State) -> Update {
         let start = Instant::now();
         loop {
@@ -262,7 +273,7 @@ mod tests {
         let seen: Arc<Mutex<Vec<State>>> = Arc::default();
         let log = seen.clone();
         let tell: Tell = Box::new(move |update| lock(&log).push(update.state));
-        let jobs = Jobs::start(test_tools(), folder.path().join("out"), tell);
+        let jobs = start(folder.path().join("out"), tell);
         let path = folder.path().join("a.ppm");
         jobs.add(Work::Convert { path: path.clone(), format: "png".into(), quality: Quality::Normal });
         assert!(wait_for(&jobs, 1, State::Failed).text.contains("gone"));
@@ -280,7 +291,7 @@ mod tests {
     #[test]
     fn a_waiting_job_can_be_cancelled() {
         let folder = tempfile::tempdir().unwrap();
-        let jobs = Jobs::start(test_tools(), folder.path().join("out"), Box::new(|_| {}));
+        let jobs = start(folder.path().join("out"), Box::new(|_| {}));
         for number in 0..8 {
             let path = folder.path().join(format!("{number}.png"));
             jobs.add(Work::Convert { path, format: "jpg".into(), quality: Quality::Normal });

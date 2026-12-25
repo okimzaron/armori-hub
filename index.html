@@ -22,7 +22,15 @@
         </div>
       </div>
     </aside>
-    <main id="pages"></main>
+    <main>
+      <div id="setup" hidden>
+        <p id="setup-text" role="status"></p>
+        <button id="setup-retry">Try again</button>
+        <progress id="setup-bar" max="100" aria-label="Getting ready"></progress>
+        <p id="setup-note" class="hint">Only this once, about 170 MB. You can already add files: they start when it is done.</p>
+      </div>
+      <div id="pages"></div>
+    </main>
     <p id="notice" role="status" hidden></p>
     <script type="module" src="/src/main.ts"></script>
   </body>

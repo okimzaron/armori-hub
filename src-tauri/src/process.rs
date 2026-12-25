@@ -84,7 +84,7 @@ pub const CANCELLED: &str = "Cancelled";
 pub fn run(mut command: Command, cancel: &AtomicBool, mut on_line: impl FnMut(&str)) -> Result<(), Problem> {
     let name = Path::new(command.get_program()).file_name().unwrap_or_default().to_string_lossy().into_owned();
     let mut child = command.stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().map_err(|error| Problem {
-        text: format!("{name} is missing or blocked. Install Armori Hub again."),
+        text: format!("{name} is missing or blocked. Close Armori Hub and open it again to get it back."),
         detail: error.to_string(),
     })?;
     let mut group = Group::around(&child);

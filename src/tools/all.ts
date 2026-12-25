@@ -1,6 +1,7 @@
 import { converter } from "./converter.ts";
 import { downloads } from "./downloads.ts";
+import { mic } from "./mic.ts";
 import type { Tool } from "./tool.ts";
 
 /** Every tool in the hub, in the order of the buttons on the left. */
-export const TOOLS: Tool[] = [converter, downloads];
+export const TOOLS: Tool[] = [converter, downloads, mic];

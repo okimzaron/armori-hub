@@ -1,27 +1,32 @@
 # Armori Hub
 
-One small Windows app for the little tools you would otherwise need ten apps for. It has two so far:
+One small Windows app for the little tools you would otherwise need ten apps for. It has three so far:
 
 - **Converter:** videos, sounds and pictures to other file types. Drop files anywhere in the window.
 - **Downloads:** a video as MP4, or only its sound as MP3, from YouTube, Twitch, X and many other sites.
+- **Mic:** the volume and mute of your mic for every app at once, a mute hotkey, and hearing yourself.
 
 Only download videos that are yours or that you have permission to save.
 
-It has no telemetry. Converting happens on this computer. It goes online only for the links you paste, and when you press **Update downloader**.
+It has no telemetry. Converting happens on this computer, and the mic is never recorded. It goes online only for its tools the first time it opens, for the links you paste, and when you press **Update downloader**.
 
 ## Using it
 
+- **The first start** downloads the tools it works with, about 170 MB. They take about 350 MB on the disk and leave when you uninstall the app. The mic page works right away.
 - **New files** go to the folder at the bottom left (`Downloads\Armori Hub` at first). Your own files are never changed or overwritten.
 - **Small file / Normal / Best quality:** Best keeps the picture and sound of a video as they are when the new type allows it.
 - **Pictures** lose their hidden details, such as the place and the camera. See-through parts turn white in types that cannot be see-through, such as JPG.
 - **Downloads** take one video per link. Playlists, live streams, private videos and videos that need a sign-in are refused.
 - **A download that suddenly fails:** sites change often. Press **Update downloader** and try again.
+- **Mic volume and mute** are the ones of Windows, so Discord, games and calls all follow them. When you close the app while it muted your mic, it asks if you want to unmute.
+- **The mute hotkey** works while the app is open, also when it is minimized. A game that runs as administrator can keep it from working.
+- **Hear yourself** needs headphones. On speakers it squeals.
 
 ## Building it
 
 You need Node.js 22.18 or newer, Rust, and the Visual Studio C++ Build Tools. Use `npm.cmd` in PowerShell.
 
-`src-tauri\bin` holds the programs that do the heavy work (see below). They are too big for git. `tools\get-tools.ps1` copies them from a ScytheSuite folder and checks that they are the right ones.
+The app does not contain FFmpeg, Node and yt-dlp. It downloads them from their official pages, and `src-tauri/src/setup.rs` has the links and the hash that each one must match. To move to a newer version, change the link, size, hash and name there.
 
 ```powershell
 npm.cmd install
@@ -33,10 +38,14 @@ The installer ends up in `src-tauri\target\release\bundle\nsis\`.
 
 ## Testing it
 
+The tests need the same programs in `src-tauri\bin`. `tools\get-tools.ps1` copies them from a ScytheSuite folder and checks that they are the right ones.
+
 ```powershell
 npm.cmd test
 cd src-tauri; cargo test --lib     # converts real files to every type
+cd src-tauri; cargo test --lib -- --ignored real_mic   # needs a mic and a speaker
 tools\check-app.ps1 -Online        # clicks through the built app
+tools\check-app.ps1 -FirstStart    # the first start, with the real download
 ```
 
 ## Where things are
@@ -44,17 +53,21 @@ tools\check-app.ps1 -Online        # clicks through the built app
 | Path | What it does |
 |---|---|
 | `src/tools/all.ts` | The list of tools. A new tool gets one line here |
-| `src/tools/converter.ts`, `downloads.ts` | One file for each tool's page |
+| `src/tools/converter.ts`, `downloads.ts`, `mic.ts` | One file for each tool's page |
 | `src/ui/jobList.ts` | The list with progress, Show, Cancel and Try again |
 | `src-tauri/src/convert.rs` | Converting, with FFmpeg |
 | `src-tauri/src/download.rs` | Downloading, with yt-dlp, and its errors in plain words |
 | `src-tauri/src/jobs.rs` | The waiting line: two converts and two downloads at once |
+| `src-tauri/src/mic.rs` | Mic volume, mute, level and hearing yourself |
+| `src-tauri/src/mic_page.rs` | What the mic page can call, and the hotkey |
+| `src-tauri/src/setup.rs` | Downloads the tools on the first start |
+| `src-tauri/installer-hooks.nsh` | Removes the tools again when you uninstall |
 | `src-tauri/src/output.rs` | Saves finished files without overwriting anything |
 | `src-tauri/src/process.rs` | Starts and stops the other programs |
 
 ## Made with
 
-These come with the app as separate programs. Their licenses are in `licenses\`.
+The app downloads these as separate programs. Their licenses are in `licenses\`.
 
 - [FFmpeg](https://ffmpeg.org) (GPL): converts
 - [yt-dlp](https://github.com/yt-dlp/yt-dlp) (Unlicense): downloads
