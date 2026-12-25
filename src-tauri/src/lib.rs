@@ -14,6 +14,7 @@ mod output;
 mod process;
 mod setup;
 mod sound;
+mod updates;
 mod voice;
 mod voice_page;
 
@@ -88,9 +89,10 @@ fn change_settings(app: &AppHandle, edit: impl FnOnce(&mut Settings)) -> Result<
 
 /// What the page needs when it opens.
 #[tauri::command(async)]
-fn load_state(jobs: Hub, setup: State<Arc<Setup>>, settings: State<Mutex<Settings>>, off: State<hotkeys::Off>) -> Value {
+fn load_state(app: AppHandle, jobs: Hub, setup: State<Arc<Setup>>, settings: State<Mutex<Settings>>, off: State<hotkeys::Off>) -> Value {
     let settings = lock(&settings).clone();
     json!({
+        "version": app.package_info().version.to_string(),
         "folder": lock(&jobs.folder).as_path(),
         "jobs": jobs.all(),
         "formats": { "video": convert::VIDEO_OUT, "audio": convert::AUDIO_OUT, "picture": convert::PICTURE_OUT },
@@ -239,39 +241,47 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     app.manage(hotkeys::start(&handle, &settings));
     app.manage(Mutex::new(settings));
     voice_page::follow_settings(&handle);
+    updates::watch(handle);
     Ok(())
 }
 
 /// Asks before closing while something is still being made, and when the mic is still muted.
+/// False means the user wants to stay. Never call this on the main thread: the question would freeze the window.
+fn may_close(window: &tauri::Window) -> bool {
+    let ask = |text: &str, yes: &str, no: &str| {
+        let buttons = MessageDialogButtons::OkCancelCustom(yes.into(), no.into());
+        let dialog = window.dialog().message(text).title("Armori Hub").kind(MessageDialogKind::Warning);
+        dialog.buttons(buttons).parent(window).blocking_show()
+    };
+    let app = window.app_handle();
+    let jobs = app.state::<Arc<Jobs>>();
+    if jobs.busy() {
+        if !ask("I'm still working on your files. Close anyway?", "Stop and close", "Keep going") {
+            return false;
+        }
+        jobs.cancel_all();
+        // Gives the tools a moment to stop, so no work folder stays behind.
+        std::thread::sleep(std::time::Duration::from_millis(600));
+    }
+    let muted = mic_page::still_muted(app);
+    let text = "Your mic is still muted in Windows, so no app can hear you.";
+    if !muted.is_empty() && ask(text, "Unmute and close", "Keep it muted") {
+        for mic in muted {
+            let _ = mic::set_muted(&mic, false);
+        }
+    }
+    true
+}
+
 fn on_window_event(window: &tauri::Window, event: &WindowEvent) {
     let WindowEvent::CloseRequested { api, .. } = event else { return };
     api.prevent_close();
     let window = window.clone();
-    // Not on this thread: a question must not freeze the window behind it.
     std::thread::spawn(move || {
-        let ask = |text: &str, yes: &str, no: &str| {
-            let buttons = MessageDialogButtons::OkCancelCustom(yes.into(), no.into());
-            let dialog = window.dialog().message(text).title("Armori Hub").kind(MessageDialogKind::Warning);
-            dialog.buttons(buttons).parent(&window).blocking_show()
-        };
-        let app = window.app_handle();
-        let jobs = app.state::<Arc<Jobs>>();
-        if jobs.busy() {
-            if !ask("I'm still working on your files. Close anyway?", "Stop and close", "Keep going") {
-                return;
-            }
-            jobs.cancel_all();
-            // Gives the tools a moment to stop, so no work folder stays behind.
-            std::thread::sleep(std::time::Duration::from_millis(600));
+        if may_close(&window) {
+            let _ = updates::install(window.app_handle(), false); // ends the app when an update is waiting
+            window.app_handle().exit(0);
         }
-        let muted = mic_page::still_muted(app);
-        let text = "Your mic is still muted in Windows, so no app can hear you.";
-        if !muted.is_empty() && ask(text, "Unmute and close", "Keep it muted") {
-            for mic in muted {
-                let _ = mic::set_muted(&mic, false);
-            }
-        }
-        app.exit(0);
     });
 }
 
@@ -285,6 +295,8 @@ pub fn run() {
         }))
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .manage(updates::Updates::default())
         .setup(setup)
         .on_window_event(on_window_event)
         .invoke_handler(tauri::generate_handler![
@@ -320,6 +332,8 @@ pub fn run() {
             keyboard_page::reset_keys,
             keyboard_page::save_keyboard_copy,
             keyboard_page::load_keyboard_copy,
+            updates::look_for_update,
+            updates::install_update,
         ])
         .run(tauri::generate_context!())
         .expect("Armori Hub could not start");

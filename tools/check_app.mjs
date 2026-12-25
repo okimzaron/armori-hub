@@ -2,7 +2,7 @@
 // Usage: node check_app.mjs <folder with test files> <output folder> <screenshot folder> [--online] [--first-start]
 // At the end the mic is muted, unless it was already, so check-app.ps1 can test the question about it.
 import { execFileSync } from "node:child_process";
-import { existsSync, readdirSync, writeFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { connect, makeChecker, makeHands, sleep } from "./cdp.mjs";
 
@@ -15,7 +15,7 @@ await app.send("Page.enable");
 await sleep(800);
 
 const shot = async (name) => writeFileSync(join(shots, `${name}.png`), await app.screenshot());
-const { click, clickText, text, ask, slide, press, drop } = makeHands(app);
+const { click, clickText, text, ask, slide, press, happen, drop } = makeHands(app);
 const jobs = () => app.eval(`[...document.querySelectorAll("section:not([hidden]) > .job-area article")].map((row) => ({ state: row.dataset.state, name: row.querySelector("strong").textContent, text: row.querySelector("p").textContent }))`);
 const until = async (test, seconds) => {
   const end = Date.now() + seconds * 1000;
@@ -47,6 +47,8 @@ check("no bar on top when the tools are there", (await setup()).hidden, await se
 
 check("all tools are on the left", (await app.eval(`[...document.querySelectorAll("nav button")].map((b) => b.textContent).join()`)) === "Converter,Downloads,Mic,Voice,Keyboard");
 check("the output folder is shown", (await app.eval(`document.querySelector("#folder").textContent`)) === output);
+const { version } = JSON.parse(readFileSync(join(import.meta.dirname, "..", "package.json"), "utf8"));
+check("the version is shown", (await text("#version")) === `Version ${version}`, await text("#version"));
 await shot("1-converter-empty");
 
 // ---- Converter
@@ -187,6 +189,12 @@ for (const page of ["voice", "mic", "download", "convert"]) {
   check(`nothing sticks out in the smallest window: ${page}`, size.needs <= size.has, size);
 }
 await shot("7-smallest-window");
+
+// Only the button. A test copy never updates: check-update.ps1 does that for real.
+await happen("update-ready", "12.34.56");
+const fits = await app.eval(`(() => { const side = document.querySelector("aside"); return { button: document.querySelector("#version").getBoundingClientRect().right, side: side.clientWidth, needs: side.scrollHeight, has: side.clientHeight }; })()`);
+check("the update button shows and fits", (await text("#version")) === "Update to 12.34.56" && fits.button <= fits.side && fits.needs <= fits.has, fits);
+await shot("14-update-button");
 
 check("no errors in the page", app.logs.length === 0, app.logs);
 await ask("set_mic_muted", { muted: false });

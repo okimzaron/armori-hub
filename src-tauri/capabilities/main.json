@@ -37,6 +37,8 @@
     "allow-set-lights",
     "allow-reset-keys",
     "allow-save-keyboard-copy",
-    "allow-load-keyboard-copy"
+    "allow-load-keyboard-copy",
+    "allow-look-for-update",
+    "allow-install-update"
   ]
 }

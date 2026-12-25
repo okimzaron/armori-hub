@@ -10,11 +10,14 @@ One small Windows app for the little tools you would otherwise need ten apps for
 
 Only download videos that are yours or that you have permission to save.
 
-It has no telemetry. Converting happens on this computer, and the mic is never recorded. It goes online only for its tools the first time it opens, for the links you paste, and when you press **Update downloader**.
+It has no telemetry. Converting happens on this computer, and the mic is never recorded. It goes online only for its tools the first time it opens, for the links you paste, when you press **Update downloader**, and to look here on GitHub for a new version of itself.
+
+**[Download the newest version](https://github.com/okimzaron/armori-hub/releases/latest)** (the `setup.exe`, for Windows 10 and 11). You do this once. After that it updates itself.
 
 ## Using it
 
 - **The first start** downloads the tools it works with, about 170 MB. They take about 350 MB on the disk and leave when you uninstall the app. The mic page works right away.
+- **Updates** come by themselves. The app looks for one when it opens and every 4 hours, and downloads it in the background. Press **Update to ...** under the name of the app, or just close the app: then it goes in too. Click the version number to look right now. Your settings stay.
 - **New files** go to the folder at the bottom left (`Downloads\Armori Hub` at first). Your own files are never changed or overwritten.
 - **Small file / Normal / Best quality:** Best keeps the picture and sound of a video as they are when the new type allows it.
 - **Pictures** lose their hidden details, such as the place and the camera. See-through parts turn white in types that cannot be see-through, such as JPG.
@@ -61,17 +64,28 @@ The installer ends up in `src-tauri\target\release\bundle\nsis\`.
 
 ## Testing it
 
-The tests need the same programs in `src-tauri\bin`. `tools\get-tools.ps1` copies them from a ScytheSuite folder and checks that they are the right ones.
+The tests need FFmpeg, Node and yt-dlp in `src-tauri\bin`. The first command gets them the same way the app does, once.
 
 ```powershell
-npm.cmd test
+cd src-tauri; cargo test --lib -- --ignored get_the_tools
 cd src-tauri; cargo test --lib     # converts real files to every type
+npm.cmd test
 cd src-tauri; cargo test --lib -- --ignored real_   # needs a mic and a speaker
 tools\check-app.ps1 -Online        # clicks through the built app
 tools\check-app.ps1 -Voice         # the voice page, with the speaker in place of VB-CABLE
 tools\check-app.ps1 -Keyboard      # the keyboard page, with a file in place of a keyboard
 tools\check-app.ps1 -FirstStart    # the first start, with the real download
+tools\check-update.ps1 -Build      # installs a test copy, lets it update itself, uninstalls it (needs the key)
 ```
+
+## Putting out a new version
+
+1. Change the version: `npm.cmd version 0.6.0 --no-git-tag-version`.
+2. Commit and push to `main`.
+
+GitHub then tests it, builds the installer, signs it and makes the release (`.github/workflows/release.yml`). Every installed copy finds it by itself. A push without a new version releases nothing.
+
+The app only installs updates that are signed with our key. The public half is in `src-tauri/tauri.conf.json`. The private half is not in this repo: GitHub has it as the secret `TAURI_SIGNING_PRIVATE_KEY`. If it is ever lost, installed copies cannot update anymore, so keep a backup.
 
 ## Where things are
 
@@ -97,6 +111,7 @@ tools\check-app.ps1 -FirstStart    # the first start, with the real download
 | `src-tauri/src/keyboard_page.rs` | What the keyboard page can call, and the copies in files |
 | `src-tauri/src/keyboard_pretend.rs` | A pretend keyboard for the tests |
 | `src-tauri/src/hotkeys.rs` | All hotkeys, for mute and for sounds |
+| `src-tauri/src/updates.rs`, `src/ui/version.ts` | New versions of the app itself |
 | `src-tauri/src/setup.rs` | Downloads the tools on the first start |
 | `src-tauri/installer-hooks.nsh` | Removes the tools again when you uninstall |
 | `src-tauri/src/output.rs` | Saves finished files without overwriting anything |

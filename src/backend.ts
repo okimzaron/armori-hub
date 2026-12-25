@@ -39,6 +39,7 @@ export type Contents = { product: number; layers: number[][]; knob: [number, num
 export type Lights = { brightness: number; effect: number; speed: number; hue: number; saturation: number };
 
 export type StartState = {
+  version: string;
   folder: string;
   jobs: Job[];
   formats: Record<Kind, string[]>;
@@ -82,5 +83,9 @@ export const backend = {
   resetKeys: () => invoke<void>("reset_keys"),
   saveKeyboardCopy: (board: string) => invoke<string | null>("save_keyboard_copy", { board }),
   loadKeyboardCopy: (board: string) => invoke<number | null>("load_keyboard_copy", { board }),
+  /** The newer version, once it is downloaded. Null: this one is the newest. */
+  lookForUpdate: () => invoke<string | null>("look_for_update"),
+  /** Restarts into the new version, so this only comes back when the user stays or when it went wrong. */
+  installUpdate: () => invoke<void>("install_update"),
   openHelp: (page: "cable" | "sound") => invoke<void>("open_help", { page }),
 };

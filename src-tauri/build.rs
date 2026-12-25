@@ -33,6 +33,8 @@ const COMMANDS: &[&str] = &[
     "reset_keys",
     "save_keyboard_copy",
     "load_keyboard_copy",
+    "look_for_update",
+    "install_update",
 ];
 
 fn main() {

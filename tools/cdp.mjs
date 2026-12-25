@@ -66,6 +66,11 @@ export async function connect(urlPart, timeoutMs = 20000) {
 /** Clicks and types in the page, the way the checks need it. */
 export function makeHands(app) {
   const page = (code) => app.eval(code);
+  const happen = (event, payload) => page(`(() => {
+    const event = ${JSON.stringify(event)};
+    const lists = Object.getOwnPropertyNames(window).filter((name) => !name.startsWith("webkit")).map((name) => window[name]?.[event]).filter(Boolean);
+    for (const id of Object.getOwnPropertyNames(lists[0])) if (lists[0][id].handlerId) __TAURI_INTERNALS__.runCallback(lists[0][id].handlerId, { event, id: 0, payload: ${JSON.stringify(payload)} });
+  })()`);
   return {
     click: (selector) => page(`document.querySelector(${JSON.stringify(selector)}).click()`),
     clickText: (text) => page(`[...document.querySelectorAll("button")].find((b) => b.offsetParent && b.textContent === ${JSON.stringify(text)}).click()`),
@@ -74,12 +79,10 @@ export function makeHands(app) {
     slide: (label, value) => page(`(() => { const slider = document.querySelector(${JSON.stringify(`input[aria-label="${label}"]`)}); slider.value = ${value}; slider.dispatchEvent(new Event("input")); })()`),
     /** Keys go to the button that was clicked last, like real ones. */
     press: (code, held = {}) => page(`document.activeElement.dispatchEvent(new KeyboardEvent("keydown", ${JSON.stringify({ code, cancelable: true, bubbles: true, ...held })}))`),
-    /** Drops files without a mouse: finds the listener that Tauri keeps for this event and calls it. */
-    drop: (paths) => page(`(() => {
-      const event = "tauri://drag-drop";
-      const lists = Object.getOwnPropertyNames(window).filter((name) => !name.startsWith("webkit")).map((name) => window[name]?.[event]).filter(Boolean);
-      for (const id of Object.getOwnPropertyNames(lists[0])) if (lists[0][id].handlerId) __TAURI_INTERNALS__.runCallback(lists[0][id].handlerId, { event, id: 0, payload: { paths: ${JSON.stringify(paths)}, position: { x: 10, y: 10 } } });
-    })()`),
+    /** Pretends that the app sent an event: finds the listener that Tauri keeps for it and calls it. */
+    happen,
+    /** Drops files without a mouse. */
+    drop: (paths) => happen("tauri://drag-drop", { paths, position: { x: 10, y: 10 } }),
   };
 }
 

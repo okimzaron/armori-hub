@@ -6,6 +6,7 @@ import { TOOLS } from "./tools/all.ts";
 import { describeHotkey } from "./tools/hotkey.ts";
 import type { ToolPage } from "./tools/tool.ts";
 import { byId, icon, make, notify } from "./ui/dom.ts";
+import { showVersion } from "./ui/version.ts";
 
 const LAST_TOOL = "hub.tool";
 const pages = new Map<string, { page: HTMLElement; button: HTMLElement; tool: ToolPage }>();
@@ -38,6 +39,7 @@ await listen<Setup>("setup", ({ payload }) => showSetup(payload));
 
 const state = await backend.loadState();
 showSetup(state.setup);
+await showVersion(state.version);
 for (const tool of TOOLS) {
   const page = make("section", { id: `page-${tool.id}`, hidden: true });
   page.setAttribute("role", "tabpanel");

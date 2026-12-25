@@ -21,7 +21,6 @@ if (-not (Test-Path "$in\long.mp4")) {
 if (-not $FirstStart) {
   # The same programs the app would download, so most checks need no internet.
   Copy-Item $bin "$data\tools" -Recurse
-  foreach ($name in 'ffmpeg-9.1', 'node-24.20.0', 'yt-dlp') { New-Item -ItemType File "$data\tools\$name.ok" | Out-Null }
 }
 [IO.File]::WriteAllText("$data\settings.json", (@{ folder = $out } | ConvertTo-Json))
 $env:ARMORI_HUB_DATA_DIR = $data

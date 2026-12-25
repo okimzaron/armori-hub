@@ -311,6 +311,17 @@ mod tests {
         setup.progress()
     }
 
+    /// Not a real test. It fills `src-tauri\bin` with the same programs the app gets, for all other tests.
+    #[test]
+    #[ignore]
+    fn get_the_tools() {
+        let setup = Setup::start(&crate::process::test_tools(), Box::new(|_| {}));
+        while setup.progress().state == State::Working {
+            std::thread::sleep(Duration::from_millis(200));
+        }
+        assert_eq!(setup.progress().state, State::Ready, "{:?}", setup.progress());
+    }
+
     #[test]
     fn a_broken_download_is_tried_again_and_the_right_one_is_unpacked() {
         let folder = tempfile::tempdir().unwrap();

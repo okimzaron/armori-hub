@@ -67,6 +67,9 @@ textarea::placeholder { color: var(--dim); }
 aside { display: flex; flex-direction: column; gap: 18px; padding: 16px 12px; background: var(--panel); border-right: 1px solid var(--line); }
 .brand { display: flex; align-items: center; gap: 10px; font-size: 16px; }
 .brand img { width: 48px; height: 48px; image-rendering: pixelated; }
+#version { display: block; margin: 2px 0 0 -6px; padding: 1px 6px; background: none; color: var(--dim); font-size: 11px; }
+#version:hover { color: #fff; }
+#version.ready { margin: 4px 0 0; padding: 3px 10px; background: var(--accent); color: var(--on-accent); font-weight: 600; }
 nav { display: grid; gap: 4px; }
 nav button { display: flex; align-items: center; gap: 10px; padding: 9px 12px; background: none; color: #b5b5bc; font-size: 14px; text-align: left; }
 nav button[aria-selected="true"] { background: var(--raised); color: #fff; }

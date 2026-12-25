@@ -25,6 +25,14 @@
       "csp": "default-src 'self'; img-src 'self' data:; connect-src ipc: http://ipc.localhost; style-src 'self' 'unsafe-inline'; script-src 'self'"
     }
   },
+  "plugins": {
+    "updater": {
+      "endpoints": ["https://github.com/okimzaron/armori-hub/releases/latest/download/latest.json"],
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDE1QjA5REJERkZDOUMwOTkKUldTWndNbi92WjJ3RmJlMTh5R080UXFjaTBtQkF1bnRaL2ZObUpJZW9WR0xaWTVRU0t4citTSnoK",
+      "requireSignedVersion": true,
+      "windows": { "installMode": "quiet" }
+    }
+  },
   "bundle": {
     "active": true,
     "targets": ["nsis"],
