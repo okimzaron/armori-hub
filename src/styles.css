@@ -1,0 +1,134 @@
+/* Same colors and shapes as Armori, the music player. */
+:root {
+  color-scheme: dark;
+  scrollbar-color: #44444a transparent;
+  --back: #030303;
+  --panel: #0f0f10;
+  --raised: #212123;
+  --line: #242427;
+  --text: #f2f2f5;
+  --dim: #a3a3ab;
+  --accent: #a45bff;
+  --on-accent: #1c0e30;
+  --bad: #ff8f8f;
+  font: 13px/1.4 "Segoe UI Variable Text", "Segoe UI", sans-serif;
+}
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+
+body {
+  margin: 0;
+  height: 100vh;
+  display: grid;
+  grid-template-columns: 200px minmax(0, 1fr);
+  background: var(--back);
+  color: var(--text);
+  overflow: hidden;
+  user-select: none;
+}
+
+/* ---- Shared pieces */
+
+button, select, textarea { font: inherit; color: inherit; }
+button {
+  border: 0;
+  border-radius: 6px;
+  padding: 6px 12px;
+  background: var(--raised);
+  cursor: pointer;
+}
+button:hover { background: #303033; }
+button:disabled { opacity: 0.5; cursor: default; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+h1 { margin: 0; font-size: 22px; font-weight: 600; }
+h2 { margin: 0; font-size: 12px; font-weight: 600; color: var(--dim); }
+p { margin: 0; }
+svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+
+select, textarea { border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
+select { padding: 6px 8px; }
+textarea { width: 100%; padding: 12px 14px; font-size: 14px; resize: none; user-select: text; }
+textarea::placeholder { color: var(--dim); }
+
+.main { padding: 8px 20px; background: var(--accent); color: var(--on-accent); font-weight: 600; }
+.main:hover { background: #b57aff; }
+.quiet { background: none; color: var(--dim); }
+.icon { display: grid; place-items: center; width: 28px; height: 28px; padding: 0; }
+.icon svg { width: 16px; height: 16px; }
+
+.choice { display: flex; gap: 2px; padding: 3px; border-radius: 99px; background: #1c1c1c; }
+.chip { padding: 5px 12px; border-radius: 99px; background: none; color: #b5b5bc; }
+.chip:hover { background: none; color: #fff; }
+.chip[aria-pressed="true"] { background: #3b3b40; color: #fff; }
+
+/* ---- Left side */
+
+aside { display: flex; flex-direction: column; gap: 18px; padding: 16px 12px; background: var(--panel); border-right: 1px solid var(--line); }
+.brand { display: flex; align-items: center; gap: 10px; font-size: 16px; }
+.brand img { width: 48px; height: 48px; image-rendering: pixelated; }
+nav { display: grid; gap: 4px; }
+nav button { display: flex; align-items: center; gap: 10px; padding: 9px 12px; background: none; color: #b5b5bc; font-size: 14px; text-align: left; }
+nav button[aria-selected="true"] { background: var(--raised); color: #fff; }
+nav button[aria-selected="true"] svg { color: var(--accent); }
+.folder { display: grid; gap: 6px; margin-top: auto; }
+.folder p { overflow-wrap: anywhere; font-size: 12px; }
+.folder div { display: flex; gap: 6px; }
+
+/* ---- Pages */
+
+main { overflow-y: auto; }
+main section[role="tabpanel"] { display: grid; gap: 14px; max-width: 860px; margin: 0 auto; padding: 24px 28px; }
+.hint { color: var(--dim); }
+.note { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.note button { flex: none; }
+.controls { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.controls .main { margin-left: auto; }
+
+.drop {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  padding: 36px 20px;
+  border: 2px dashed #3a3a3f;
+  border-radius: 12px;
+  background: var(--panel);
+  color: var(--dim);
+}
+.drop strong { color: var(--text); font-size: 15px; font-weight: 600; }
+.drop:hover, .dropping .drop { border-color: var(--accent); background: #15101c; }
+
+.ready { display: grid; gap: 12px; padding: 14px; border-radius: 12px; background: var(--panel); }
+.group { display: grid; gap: 6px; }
+.group ul { max-height: 150px; margin: 0; padding: 0; overflow-y: auto; list-style: none; }
+.group li { display: flex; align-items: center; justify-content: space-between; gap: 8px; color: var(--dim); }
+.group li span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* ---- Jobs */
+
+.job-area { display: grid; gap: 8px; margin-top: 8px; }
+.job-head { display: flex; align-items: center; justify-content: space-between; min-height: 32px; }
+.jobs { display: grid; gap: 6px; }
+article { display: grid; grid-template-columns: 52px minmax(0, 1fr) auto; align-items: center; gap: 4px 12px; padding: 10px 12px; border-radius: 10px; background: var(--panel); }
+.type { padding: 4px 0; border-radius: 6px; background: var(--raised); color: var(--dim); font-size: 11px; font-weight: 600; text-align: center; }
+.job-words strong { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.job-words p { color: var(--dim); font-variant-numeric: tabular-nums; }
+.job-buttons { display: flex; gap: 6px; }
+[data-state="done"] .type { background: var(--accent); color: var(--on-accent); }
+[data-state="failed"] p { color: var(--bad); }
+progress { grid-column: 1 / -1; width: 100%; height: 4px; border: 0; border-radius: 2px; overflow: hidden; color: var(--accent); background: #2c2c30; }
+progress[value] { appearance: none; }
+progress::-webkit-progress-bar { background: #2c2c30; }
+progress::-webkit-progress-value { background: var(--accent); }
+
+#notice {
+  position: fixed;
+  right: 20px;
+  bottom: 20px;
+  max-width: 420px;
+  padding: 10px 16px;
+  border: 1px solid #3a3a3f;
+  border-radius: 10px;
+  background: var(--raised);
+  box-shadow: 0 6px 24px #000a;
+}

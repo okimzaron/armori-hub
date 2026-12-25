@@ -1,0 +1,21 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "main",
+  "description": "What our own page may call. Nothing else runs in this app.",
+  "windows": ["main"],
+  "permissions": [
+    "core:event:allow-listen",
+    "core:event:allow-unlisten",
+    "allow-load-state",
+    "allow-pick-files",
+    "allow-check-files",
+    "allow-pick-folder",
+    "allow-open-folder",
+    "allow-start-convert",
+    "allow-start-download",
+    "allow-cancel-job",
+    "allow-retry-job",
+    "allow-show-job-file",
+    "allow-update-downloader"
+  ]
+}
