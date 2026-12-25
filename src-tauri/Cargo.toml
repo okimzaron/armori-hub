@@ -32,3 +32,10 @@ opt-level = "s"
 lto = true
 codegen-units = 1
 strip = true
+
+# The sound tests do a lot of math. This makes them many times faster, and the rest builds as before.
+[profile.test]
+opt-level = 1
+
+[profile.test.package."*"]
+opt-level = 0
