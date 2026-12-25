@@ -25,7 +25,7 @@ export type MicSettings = { mic: string; output: string; loudness: number; hotke
 export type MicNow = { id: string; name: string; volume: number; muted: boolean; peak: number; hearing: boolean; problem: string | null };
 export type Device = { id: string; name: string };
 
-export type VoiceName = "plain" | "monster" | "robot" | "radio" | "cave";
+export type VoiceName = "plain" | "monster" | "robot" | "radio" | "cave" | "egirl" | "goth" | "mommy";
 export type Sound = { path: string; name: string; hotkey: string };
 /** `pitch` is in half steps, -12 to 12. */
 export type VoiceSettings = { on: boolean; voice: VoiceName; pitch: number; hear: boolean; sound_volume: number; sounds: Sound[] };

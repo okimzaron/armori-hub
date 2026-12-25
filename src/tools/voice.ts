@@ -18,6 +18,10 @@ const VOICES: { name: string; voice: VoiceName; pitch: number }[] = [
   { name: "Robot", voice: "robot", pitch: 0 },
   { name: "Radio", voice: "radio", pitch: 0 },
   { name: "Cave", voice: "cave", pitch: 0 },
+  // These listen to how high you talk and find their own pitch. The slider moves them from there.
+  { name: "E-girl", voice: "egirl", pitch: 0 },
+  { name: "Goth mommy", voice: "goth", pitch: 0 },
+  { name: "Normal mommy", voice: "mommy", pitch: 0 },
 ];
 
 export const voice: Tool = {
@@ -172,7 +176,7 @@ export const voice: Tool = {
         make("div", { className: "controls" }, power, make("label", { className: "check" }, hear, "Let me hear my voice")),
         level.element,
         trouble,
-        make("p", { className: "hint" }, "In Discord or your game, pick ", cableName, " as the mic. Keep Armori Hub open, it can be minimized."),
+        make("p", { className: "hint" }, "In Discord or your game, pick ", cableName, " as the mic. Keep Armori Hub open. The X only hides it by the clock."),
       ),
       make(
         "div",

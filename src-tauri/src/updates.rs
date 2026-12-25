@@ -1,12 +1,12 @@
 //! The app keeps itself up to date. In the background it looks for a newer version, downloads it and
-//! checks its signature. It goes in when the user presses "Update", or else when they close the app.
+//! checks its signature. It goes in when the user presses "Update", or else when they quit the app.
 //! Where it looks, and the public key, are in `tauri.conf.json`.
 
 use std::sync::Mutex;
 use std::time::Duration;
 
 use tauri::async_runtime::{block_on, Mutex as AsyncMutex};
-use tauri::{AppHandle, Emitter, Manager, Window};
+use tauri::{AppHandle, Emitter, Manager};
 use tauri_plugin_updater::{Update, UpdaterExt};
 
 use crate::jobs::lock;
@@ -73,11 +73,11 @@ pub async fn look_for_update(app: AppHandle) -> Result<Option<String>, String> {
     look(&app).await.map_err(|_| "Could not look for a new version. Check your internet and try again.".into())
 }
 
-/// Closes the app like the X does, with the same questions, and opens the new version.
+/// Closes the app like "Quit" does, with the same questions, and opens the new version.
 #[tauri::command(async)]
-pub fn install_update(window: Window) -> Result<(), String> {
-    if crate::may_close(&window) {
-        install(window.app_handle(), true)?;
+pub fn install_update(app: AppHandle) -> Result<(), String> {
+    if crate::may_close(&app) {
+        install(&app, true)?;
     }
     Ok(())
 }

@@ -5,6 +5,7 @@ use std::f32::consts::{SQRT_2, TAU};
 use serde::{Deserialize, Serialize};
 
 use crate::sound::RATE;
+use crate::throat::Throat;
 
 #[derive(Clone, Copy, PartialEq, Debug, Default, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -16,6 +17,37 @@ pub enum Voice {
     Robot,
     Radio,
     Cave,
+    Egirl,
+    Goth,
+    Mommy,
+}
+
+/// What makes a woman's voice. The numbers come from measuring real recordings.
+struct Woman {
+    /// Where she talks, in waves a second. Women are mostly around 200, men around 120.
+    /// Your own voice is measured, so she ends up there with a deep voice and with a light one.
+    pitch: f32,
+    /// How much her voice goes up and down, compared to yours.
+    lively: f32,
+    /// Women's throats are smaller, so the resonances are 10 to 20% higher than a man's.
+    throat: f32,
+    /// How much air you hear in the voice.
+    breath: f32,
+    /// More (or with a minus, less) of the high sounds.
+    bright: f32,
+    /// More of the lowest part, which is strong in a soft voice.
+    warm: f32,
+    /// How much of a room you hear around her.
+    room: f32,
+}
+
+fn woman(voice: Voice) -> Option<Woman> {
+    match voice {
+        Voice::Egirl => Some(Woman { pitch: 270.0, lively: 1.25, throat: 1.22, breath: 0.12, bright: 0.5, warm: 0.0, room: 0.0 }),
+        Voice::Goth => Some(Woman { pitch: 170.0, lively: 0.8, throat: 1.13, breath: 0.3, bright: -0.35, warm: 0.7, room: 0.05 }),
+        Voice::Mommy => Some(Woman { pitch: 200.0, lively: 1.0, throat: 1.18, breath: 0.1, bright: 0.0, warm: 0.4, room: 0.0 }),
+        _ => None,
+    }
 }
 
 /// Changes one voice, bit by bit, and remembers what it needs from the bit before.
@@ -26,6 +58,10 @@ pub struct Changer {
     no_bass: Filter,
     no_treble: Filter,
     cave: [Echo; 4],
+    throat: Throat,
+    breath: Breath,
+    highs: Filter,
+    lows: Filter,
 }
 
 impl Changer {
@@ -38,22 +74,65 @@ impl Changer {
             no_treble: Filter::low_pass(2600.0),
             // Uneven lengths, so the echoes never line up and it sounds like a room.
             cave: [Echo::new(53.0, 0.72), Echo::new(67.0, 0.7), Echo::new(79.0, 0.68), Echo::new(97.0, 0.65)],
+            throat: Throat::new(),
+            breath: Breath::new(),
+            highs: Filter::high_pass(2500.0),
+            lows: Filter::low_pass(350.0),
         }
     }
 
     /// `pitch` is in half steps, like the keys of a piano. 12 is twice as high.
     pub fn change(&mut self, sound: &mut [f32], voice: Voice, pitch: i8) {
+        if let Some(woman) = woman(voice) {
+            return self.change_to(sound, woman, pitch);
+        }
         self.pitch.shift(sound, pitch);
         for sample in sound {
             let dry = *sample;
             *sample = match voice {
-                Voice::Plain => dry,
+                Voice::Plain | Voice::Egirl | Voice::Goth | Voice::Mommy => dry,
                 Voice::Monster => (dry * (1.0 + 0.5 * self.wave.next(32.0)) * 2.0).tanh() * 0.7,
                 Voice::Robot => self.tube.next(dry * (0.5 + 0.5 * self.wave.next(55.0))),
                 Voice::Radio => (self.no_treble.next(self.no_bass.next(dry)) * 5.0).tanh() * 0.4,
                 Voice::Cave => dry * 0.7 + self.cave.iter_mut().map(|echo| echo.next(dry)).sum::<f32>() * 0.13,
             };
         }
+    }
+
+    fn change_to(&mut self, sound: &mut [f32], woman: Woman, pitch: i8) {
+        let higher = self.throat.way_to(woman.pitch, woman.lively) * times(pitch);
+        self.throat.change(sound, higher, woman.throat);
+        for sample in sound {
+            let voice = *sample + self.breath.next(*sample) * woman.breath;
+            let voice = voice + self.highs.next(voice) * woman.bright + self.lows.next(voice) * woman.warm;
+            let room = if woman.room > 0.0 { self.cave.iter_mut().map(|echo| echo.next(voice)).sum::<f32>() } else { 0.0 };
+            *sample = voice + room * woman.room;
+        }
+    }
+}
+
+/// How many times higher a number of half steps is.
+fn times(half_steps: i8) -> f32 {
+    2f32.powf(f32::from(half_steps.clamp(-12, 12)) / 12.0)
+}
+
+/// The air you hear in a soft voice: noise that is as loud as the voice at that moment.
+struct Breath {
+    dice: u32,
+    loudness: f32,
+    air: Filter,
+}
+
+impl Breath {
+    fn new() -> Breath {
+        Breath { dice: 1, loudness: 0.0, air: Filter::high_pass(1800.0) }
+    }
+
+    fn next(&mut self, voice: f32) -> f32 {
+        self.loudness += (voice.abs() - self.loudness) * 0.004; // follows within 5 ms
+        self.dice = self.dice.wrapping_mul(1664525).wrapping_add(1013904223);
+        let noise = self.dice as f32 / u32::MAX as f32 * 2.0 - 1.0;
+        self.air.next(noise * self.loudness)
     }
 }
 
@@ -162,7 +241,7 @@ impl PitchShifter {
     }
 
     fn shift(&mut self, sound: &mut [f32], half_steps: i8) {
-        let speed = 2f32.powf(f32::from(half_steps.clamp(-12, 12)) / 12.0);
+        let speed = times(half_steps);
         for sample in sound {
             self.written += 1;
             self.ring[self.written % RING] = *sample;
@@ -257,7 +336,7 @@ pub mod tests {
         (2.0 * sin.hypot(cos) / sound.len() as f64) as f32
     }
 
-    fn loudness(sound: &[f32]) -> f32 {
+    pub fn loudness(sound: &[f32]) -> f32 {
         (sound.iter().map(|sample| sample * sample).sum::<f32>() / sound.len() as f32).sqrt()
     }
 
@@ -292,7 +371,8 @@ pub mod tests {
 
     #[test]
     fn every_voice_is_about_as_loud_as_you() {
-        for (voice, pitch) in [(Voice::Monster, -7), (Voice::Robot, 0), (Voice::Radio, 0), (Voice::Cave, 0)] {
+        let voices = [(Voice::Monster, -7), (Voice::Robot, 0), (Voice::Radio, 0), (Voice::Cave, 0)];
+        for (voice, pitch) in voices.into_iter().chain([(Voice::Egirl, 0), (Voice::Goth, 0), (Voice::Mommy, 0)]) {
             for start in [110.0, 210.0] {
                 let mut sound = sing(start, 1.0);
                 let before = sound.clone();
@@ -305,15 +385,32 @@ pub mod tests {
     }
 
     #[test]
+    fn women_talk_at_their_own_pitch_whoever_you_are() {
+        for (voice, wanted) in [(Voice::Egirl, 270.0), (Voice::Goth, 170.0), (Voice::Mommy, 200.0)] {
+            for start in [90.0, 125.0, 160.0] {
+                let mut sound = sing(start, 3.0);
+                change(&mut sound, voice, 0);
+                let end = &sound[RATE * 5 / 2..];
+                // Close enough is less than a half step away.
+                let near = (-40..=40).map(|step| strength(end, wanted * (1.0 + step as f32 / 1000.0)));
+                let clean = near.fold(0.0, f32::max) / loudness(end);
+                assert!(clean > 0.5, "{voice:?} from {start} Hz: only {clean} is near {wanted} Hz");
+            }
+        }
+    }
+
+    #[test]
     fn silence_stays_silent_and_pitch_can_change_while_you_talk() {
-        let mut changer = Changer::new();
-        let mut silence = vec![0.0; 9600];
-        changer.change(&mut silence, Voice::Monster, 12);
-        assert!(silence.iter().all(|sample| *sample == 0.0));
-        for pitch in (-12..=12).chain([12, -12, 0, -12, 12, 127, -128]) {
-            let mut sound = sing(130.0, 0.05);
-            changer.change(&mut sound, Voice::Cave, pitch);
-            assert!(sound.iter().all(|sample| sample.is_finite() && sample.abs() < 6.0));
+        for voice in [Voice::Monster, Voice::Cave, Voice::Egirl, Voice::Goth, Voice::Mommy] {
+            let mut changer = Changer::new();
+            let mut silence = vec![0.0; 9600];
+            changer.change(&mut silence, voice, 12);
+            assert!(silence.iter().all(|sample| *sample == 0.0));
+            for pitch in (-12..=12).chain([12, -12, 0, -12, 12, 127, -128]) {
+                let mut sound = sing(130.0, 0.05);
+                changer.change(&mut sound, voice, pitch);
+                assert!(sound.iter().all(|sample| sample.is_finite() && sample.abs() < 6.0));
+            }
         }
     }
 
@@ -327,9 +424,31 @@ pub mod tests {
     /// The slowest part must be far faster than real time, also on a slow PC.
     #[test]
     fn fast_enough() {
-        let mut sound = sing(100.0, 1.0);
-        let start = std::time::Instant::now();
-        change(&mut sound, Voice::Cave, 12);
-        assert!(start.elapsed().as_millis() < 500, "{:?} for one second of sound", start.elapsed());
+        for voice in [Voice::Cave, Voice::Goth] {
+            let mut sound = sing(100.0, 1.0);
+            let start = std::time::Instant::now();
+            change(&mut sound, voice, 12);
+            assert!(start.elapsed().as_millis() < 500, "{voice:?}: {:?} for one second of sound", start.elapsed());
+        }
+    }
+
+    /// Changes your own recordings, to hear or measure the voices without a mic. Put files with raw sound
+    /// (FFmpeg: `-ac 1 -ar 48000 -f f32le name.raw`) in a folder and name it in ARMORI_HUB_SPEECH.
+    #[test]
+    #[ignore]
+    fn change_recordings() {
+        let folder = std::path::PathBuf::from(std::env::var_os("ARMORI_HUB_SPEECH").expect("no folder in ARMORI_HUB_SPEECH"));
+        for (name, voice) in [("egirl", Voice::Egirl), ("goth", Voice::Goth), ("mommy", Voice::Mommy)] {
+            for file in std::fs::read_dir(&folder).unwrap().flatten().map(|file| file.path()) {
+                if file.extension().is_none_or(|ending| ending != "raw") {
+                    continue;
+                }
+                let bytes = std::fs::read(&file).unwrap();
+                let mut sound: Vec<f32> = bytes.chunks_exact(4).map(|part| f32::from_le_bytes(part.try_into().unwrap())).collect();
+                change(&mut sound, voice, 0);
+                let bytes: Vec<u8> = sound.iter().flat_map(|sample| soften(*sample).to_le_bytes()).collect();
+                std::fs::write(file.with_extension(format!("{name}.changed")), bytes).unwrap();
+            }
+        }
     }
 }

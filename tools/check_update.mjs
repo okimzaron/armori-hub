@@ -45,6 +45,7 @@ const open = async () => {
   return { ...app, ...makeHands(app) };
 };
 const version = (app) => app.text("#version");
+const tray = (what) => powershell(`& '${join(import.meta.dirname, "tray.ps1")}' (Get-Process '${basename(exe, ".exe")}').Id ${what}`);
 
 // ---- A changed installer is refused, and the Update button installs the right one
 let app = await open();
@@ -72,16 +73,23 @@ await app.click("#version");
 await until(async () => (await version(app)) !== "Looking…", 20);
 check("it knows it is the newest", (await app.text("#notice")) === "You have the newest version.", await app.text("#notice"));
 
-// ---- Closing the app installs it too. Nothing is clicked this time.
-const close = () => powershell(`[void](Get-Process '${basename(exe, ".exe")}').CloseMainWindow()`);
-close();
-check("closing without an update just closes", await until(() => !running(), 10));
+// ---- Quitting installs it too. Nothing is clicked in the window this time.
+tray("quit");
+check("quitting without an update just closes", await until(() => !running(), 10));
 execFileSync(join(folder, "old.exe"), ["/S"]);
 check("the old version is back for the second round", installed().startsWith("0.0.1"), installed());
 app = await open();
 check("it finds the update by itself", await until(async () => (await version(app)) === "Update to 0.0.2", 30), await version(app));
-close();
-check("closing installs the update", await until(() => installed().startsWith("0.0.2"), 40), installed());
+tray("quit");
+check("quitting installs the update", await until(() => installed().startsWith("0.0.2"), 40), installed());
 await sleep(4000);
 check("and the app stays closed", !running());
+
+// ---- The installer starts while the app is still closing. It has to wait, or the update is lost.
+app = await open();
+spawn(join(folder, "old.exe"), ["/S", "/UPDATE"], { stdio: "ignore" });
+await sleep(2500);
+check("the installer waits for the app to close", running() && installed().startsWith("0.0.2"), installed());
+tray("quit");
+check("and then installs", await until(() => installed().startsWith("0.0.1"), 20), installed());
 finish();

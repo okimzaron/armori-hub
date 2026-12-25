@@ -45,7 +45,7 @@ if (process.argv.includes("--first-start")) {
 }
 check("no bar on top when the tools are there", (await setup()).hidden, await setup());
 
-check("all tools are on the left", (await app.eval(`[...document.querySelectorAll("nav button")].map((b) => b.textContent).join()`)) === "Converter,Downloads,Mic,Voice,Keyboard");
+check("all tools are on the left", (await app.eval(`[...document.querySelectorAll("nav button")].map((b) => b.textContent.replace(b.querySelector(".badge")?.textContent ?? "", "")).join()`)) === "Converter,Downloads,Mic,Voice,Keyboard");
 check("the output folder is shown", (await app.eval(`document.querySelector("#folder").textContent`)) === output);
 const { version } = JSON.parse(readFileSync(join(import.meta.dirname, "..", "package.json"), "utf8"));
 check("the version is shown", (await text("#version")) === `Version ${version}`, await text("#version"));

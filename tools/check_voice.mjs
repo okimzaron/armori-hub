@@ -106,7 +106,7 @@ await sleep(600);
 check("and the first one still works", (await plays()) === "Stop,Play", await plays());
 await click(".sounds .play");
 
-for (const name of ["Normal", "Deep", "High", "Chipmunk", "Monster", "Robot", "Radio", "Cave"]) {
+for (const name of ["Normal", "Deep", "High", "Chipmunk", "Monster", "Robot", "Radio", "Cave", "E-girl", "Goth mommy", "Normal mommy"]) {
   await clickText(name);
   await sleep(250);
   check(`voice: ${name}`, (await pressed()) === name && (await ask("voice_now")).problem === null, await pressed());

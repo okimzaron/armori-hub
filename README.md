@@ -17,14 +17,15 @@ It has no telemetry. Converting happens on this computer, and the mic is never r
 ## Using it
 
 - **The first start** downloads the tools it works with, about 170 MB. They take about 350 MB on the disk and leave when you uninstall the app. The mic page works right away.
-- **Updates** come by themselves. The app looks for one when it opens and every 4 hours, and downloads it in the background. Press **Update to ...** under the name of the app, or just close the app: then it goes in too. Click the version number to look right now. Your settings stay.
+- **Updates** come by themselves. The app looks for one when it opens and every 4 hours, and downloads it in the background. Press **Update to ...** under the name of the app, or quit the app: then it goes in too. Click the version number to look right now. Your settings stay.
+- **The X** only hides the window, so your voice, hotkeys and downloads go on. Click the icon by the clock to get it back. Right-click it and pick **Quit** to really close the app.
 - **New files** go to the folder at the bottom left (`Downloads\Armori Hub` at first). Your own files are never changed or overwritten.
 - **Small file / Normal / Best quality:** Best keeps the picture and sound of a video as they are when the new type allows it.
 - **Pictures** lose their hidden details, such as the place and the camera. See-through parts turn white in types that cannot be see-through, such as JPG.
 - **Downloads** take one video per link. Playlists, live streams, private videos and videos that need a sign-in are refused.
 - **A download that suddenly fails:** sites change often. Press **Update downloader** and try again.
-- **Mic volume and mute** are the ones of Windows, so Discord, games and calls all follow them. When you close the app while it muted your mic, it asks if you want to unmute.
-- **The mute hotkey** works while the app is open, also when it is minimized. A game that runs as administrator can keep it from working.
+- **Mic volume and mute** are the ones of Windows, so Discord, games and calls all follow them. When you quit the app while it muted your mic, it asks if you want to unmute.
+- **The mute hotkey** works while the app is open, also when the window is hidden. A game that runs as administrator can keep it from working.
 - **Hear yourself** needs headphones. On speakers it squeals.
 
 ### The voice changer
@@ -35,6 +36,7 @@ Other apps can only hear the new voice through a pretend mic. [VB-CABLE](https:/
 2. If you hear nothing after that, Windows has picked the cable as your speaker. Pick your headphones again. The Voice page shows a button for it.
 3. Turn the voice on, and pick the mic it names (**CABLE Output**) in Discord or your game.
 
+- **E-girl, Goth mommy and Normal mommy** listen to how high you talk and find the right pitch by themselves, in about a second. The Pitch slider moves them from there.
 - **Sounds** can be any sound or video file. They also play while your mic is muted. Only one plays at a time.
 - **If Discord cuts your sounds off,** turn off its noise suppression.
 - **Your real mic and headphones** are the ones Windows uses for everything.
@@ -104,7 +106,9 @@ The app only installs updates that are signed with our key. The public half is i
 | `src-tauri/src/jobs.rs` | The waiting line: two converts and two downloads at once |
 | `src-tauri/src/mic.rs` | Mic volume, mute, level and hearing yourself |
 | `src-tauri/src/voice.rs` | The voice changer: mic in, new voice and sounds out |
-| `src-tauri/src/effects.rs` | The voices themselves: pitch, robot, radio, cave, monster |
+| `src-tauri/src/effects.rs` | The voices themselves: pitch, robot, radio, cave, monster, and the numbers of the three women |
+| `src-tauri/src/throat.rs` | Moves pitch and throat size apart, which is what makes a woman's voice and not a chipmunk |
+| `src-tauri/src/tray.rs` | The icon by the clock, and what the X does |
 | `src-tauri/src/sound.rs` | Finds and opens mics, speakers and the cable |
 | `src-tauri/src/mic_page.rs`, `voice_page.rs` | What those two pages can call |
 | `src-tauri/src/keyboard.rs` | Talks to the keyboard |

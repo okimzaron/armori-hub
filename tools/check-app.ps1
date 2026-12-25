@@ -60,27 +60,32 @@ node "$PSScriptRoot\check_app.mjs" $in $out "$data\shots" @extra | Tee-Object -V
 $code = $LASTEXITCODE
 Get-ChildItem $out | Select-Object Name, Length | Format-Table -AutoSize
 
-[void]$app.CloseMainWindow()
-if (-not $FirstStart) {
-  # The check left the mic muted, so the app must ask about it.
-  Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
-  Add-Type -Namespace Native -Name Buttons -MemberDefinition '[DllImport("user32.dll")] public static extern bool PostMessage(IntPtr window, uint message, IntPtr w, IntPtr l);'
-  $answer = if ($lines -match '^mic before:.* muted$') { 'Keep it muted' } else { 'Unmute and close' }
-  $named = New-Object Windows.Automation.PropertyCondition ([Windows.Automation.AutomationElement]::NameProperty), $answer
-  $ours = New-Object Windows.Automation.PropertyCondition ([Windows.Automation.AutomationElement]::ProcessIdProperty), $app.Id
-  $button = $null
-  for ($i = 0; $i -lt 20 -and -not $button; $i++) {
-    Start-Sleep -Milliseconds 250
-    foreach ($window in [Windows.Automation.AutomationElement]::RootElement.FindAll('Children', $ours)) {
-      if (-not $button) { $button = $window.FindFirst('Descendants', $named) }
-    }
-  }
-  if ($button) {
-    "PASS  asks about the muted mic. Answer: $answer"
-    $bmClick = 0x00F5
-    [void][Native.Buttons]::PostMessage($button.Current.NativeWindowHandle, $bmClick, 0, 0)
-  } else { "FAIL  no question about the muted mic"; $code = 1 }
+# The X only hides the window. The icon by the clock brings it back, and also quits.
+function Use-App { try { & "$PSScriptRoot\tray.ps1" $app.Id @args } catch { "$_" } }
+function Show-Check([string]$Name, $Good) {
+  if ($Good) { "PASS  $Name" } else { "FAIL  $Name"; $script:code = 1 }
 }
-"closes by itself: $($app.WaitForExit(8000))"
-if (-not $app.HasExited) { $app.Kill(); $code = 1; "The mic may still be muted. Unmute it in Windows." }
+[void](Use-App close)
+Show-Check 'the first X explains the icon by the clock' ((Use-App answer 'Got it') -eq 'ok')
+Start-Sleep 1
+Show-Check 'the X hides the window and the app stays open' (-not $app.HasExited -and -not (Use-App visible))
+[void](Use-App click)
+Start-Sleep 1
+Show-Check 'a click on the icon brings it back' ((Use-App visible) -eq $true)
+[void](Use-App close)
+Start-Sleep 1
+Show-Check 'the second X hides it without a question' (-not $app.HasExited -and -not (Use-App visible))
+[void](Start-Process $Exe -PassThru).WaitForExit(8000)
+Start-Sleep 1
+Show-Check 'opening the app again shows the same window' (-not $app.HasExited -and (Use-App visible) -eq $true)
+[void](Use-App close)
+Start-Sleep 1
+Show-Check 'the icon has a Quit' ((Use-App quit) -eq 'ok')
+if (-not $FirstStart) {
+  # The check left the mic muted, so the app must ask about it, also when it was hidden.
+  $answer = if ($lines -match '^mic before:.* muted$') { 'Keep it muted' } else { 'Unmute and close' }
+  Show-Check "asks about the muted mic. Answer: $answer" ((Use-App answer $answer) -eq 'ok')
+}
+Show-Check 'Quit really closes the app' $app.WaitForExit(8000)
+if (-not $app.HasExited) { $app.Kill(); 'The mic may still be muted. Unmute it in Windows.' }
 exit $code

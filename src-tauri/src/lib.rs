@@ -14,18 +14,20 @@ mod output;
 mod process;
 mod setup;
 mod sound;
+mod throat;
+mod tray;
 mod updates;
 mod voice;
 mod voice_page;
 
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::AtomicBool;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
-use tauri::{AppHandle, Emitter, Manager, State, WindowEvent};
+use tauri::{AppHandle, Emitter, Manager, State};
 use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
 
 use convert::{kind_of, Kind, Quality};
@@ -43,6 +45,8 @@ struct Settings {
     folder: Option<PathBuf>,
     mic: mic::MicSettings,
     voice: voice::VoiceSettings,
+    /// The user was told once that the X only hides the window.
+    knows_tray: bool,
 }
 
 /// Tests keep everything in their own folder.
@@ -242,18 +246,30 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     app.manage(Mutex::new(settings));
     voice_page::follow_settings(&handle);
     updates::watch(handle);
+    tray::add(app)?;
     Ok(())
 }
 
 /// Asks before closing while something is still being made, and when the mic is still muted.
 /// False means the user wants to stay. Never call this on the main thread: the question would freeze the window.
-fn may_close(window: &tauri::Window) -> bool {
+fn may_close(app: &AppHandle) -> bool {
+    static ASKING: AtomicBool = AtomicBool::new(false);
+    if ASKING.swap(true, Ordering::SeqCst) {
+        return false; // "Quit" was clicked again while the question is still open
+    }
+    let close = ask_before_closing(app);
+    ASKING.store(false, Ordering::SeqCst);
+    close
+}
+
+fn ask_before_closing(app: &AppHandle) -> bool {
     let ask = |text: &str, yes: &str, no: &str| {
+        let Some(window) = app.get_webview_window("main") else { return true };
+        tray::show_window(app); // or the question could be behind other windows
         let buttons = MessageDialogButtons::OkCancelCustom(yes.into(), no.into());
         let dialog = window.dialog().message(text).title("Armori Hub").kind(MessageDialogKind::Warning);
-        dialog.buttons(buttons).parent(window).blocking_show()
+        dialog.buttons(buttons).parent(&window).blocking_show()
     };
-    let app = window.app_handle();
     let jobs = app.state::<Arc<Jobs>>();
     if jobs.busy() {
         if !ask("I'm still working on your files. Close anyway?", "Stop and close", "Keep going") {
@@ -273,32 +289,15 @@ fn may_close(window: &tauri::Window) -> bool {
     true
 }
 
-fn on_window_event(window: &tauri::Window, event: &WindowEvent) {
-    let WindowEvent::CloseRequested { api, .. } = event else { return };
-    api.prevent_close();
-    let window = window.clone();
-    std::thread::spawn(move || {
-        if may_close(&window) {
-            let _ = updates::install(window.app_handle(), false); // ends the app when an update is waiting
-            window.app_handle().exit(0);
-        }
-    });
-}
-
 pub fn run() {
     tauri::Builder::default()
-        .plugin(tauri_plugin_single_instance::init(|app, _, _| {
-            if let Some(window) = app.get_webview_window("main") {
-                let _ = window.unminimize();
-                let _ = window.set_focus();
-            }
-        }))
+        .plugin(tauri_plugin_single_instance::init(|app, _, _| tray::show_window(app)))
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(updates::Updates::default())
         .setup(setup)
-        .on_window_event(on_window_event)
+        .on_window_event(tray::on_window_event)
         .invoke_handler(tauri::generate_handler![
             load_state,
             pick_files,
@@ -355,7 +354,7 @@ mod tests {
         // The file of version 0.1.0 had only the folder.
         fs::write(&path, r#"{"folder":"D:\\Videos"}"#).unwrap();
         assert_eq!(load_settings(&path).folder, settings.folder);
-        assert!(load_settings(&path).mic.sounds);
+        assert!(load_settings(&path).mic.sounds && !load_settings(&path).knows_tray);
         // The one of 0.2.0 had no voice. Later versions may forget things about a sound.
         fs::write(&path, r#"{"mic":{"hotkey":"F9"},"voice":{"voice":"robot","sounds":[{"path":"a.mp3"}]}}"#).unwrap();
         let settings = load_settings(&path);

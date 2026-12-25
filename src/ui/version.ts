@@ -9,7 +9,7 @@ export async function showVersion(current: string): Promise<void> {
 
   const show = () => {
     button.textContent = ready ? `Update to ${ready}` : `Version ${current}`;
-    button.title = ready ? "Restarts into the new version. Or just close the app: then it goes in by itself." : "Look for a new version";
+    button.title = ready ? "Restarts into the new version. Or quit the app: then it goes in by itself." : "Look for a new version";
     button.classList.toggle("ready", ready !== "");
   };
   button.addEventListener("click", async () => {

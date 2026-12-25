@@ -125,7 +125,7 @@ export const mic: Tool = {
         { className: "card" },
         make("h2", {}, "Mute hotkey"),
         make("div", { className: "controls" }, keyText, setKey, noKey, make("label", { className: "check" }, sounds, "Play a sound")),
-        make("p", { className: "hint" }, "Works in other apps and games while Armori Hub is open. It can be minimized."),
+        make("p", { className: "hint" }, "Works in other apps and games, also while Armori Hub is hidden by the clock."),
       ),
       make(
         "div",
